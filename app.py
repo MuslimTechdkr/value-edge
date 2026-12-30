@@ -1,9 +1,9 @@
 """Value Edge · lecture seule. Aucun secret ni requête sportive ici."""
-from datetime import timedelta
+from datetime import date, timedelta
 from html import escape
 import json
 import streamlit as st
-from collect import LATEST, LEAGUES, EMPTY_TR, stamp, now
+from collect import LATEST, LEAGUES, EMPTY_TR, stamp, now, visible_turkey, unique_events, FeedError
 
 st.set_page_config(page_title="Value Edge · Football", page_icon="⚽", layout="centered")
 st.html("""
@@ -67,10 +67,21 @@ def read_batch():
         batch = json.loads(LATEST.read_text(encoding="utf-8"))
         if set(batch["leagues"]) != set(LEAGUES) or not stamp(batch["created"]):
             raise ValueError
+        for code, entry in batch["leagues"].items():
+            if code == "TSL":
+                entry["matches"] = visible_turkey(entry.get("matches", []), now())
+                if not entry["matches"]:
+                    entry.update(state=EMPTY_TR, read=None)
+                continue
+            entry["matches"] = unique_events(entry.get("matches", []))
+            read = stamp(entry.get("read"))
+            if read and read.date() != TODAY:
+                entry["stale"] = True
+        batch.setdefault("warnings", [])
         if batch["day"] != TODAY.isoformat():
-            return None, "Calendrier à actualiser. Dernier relevé le " + instant(batch["created"])+"."
+            return batch, "Calendrier à actualiser. Archive du " + instant(batch["created"])+"."
         return batch, None
-    except (KeyError, TypeError, ValueError, OSError):
+    except (KeyError, TypeError, ValueError, OSError, FeedError, AttributeError):
         return None, "Calendrier illisible. Relance les contrôles GitHub Actions."
 
 
@@ -116,8 +127,8 @@ batch, issue = read_batch()
 coverage = batch["leagues"] if batch else {}
 matches = [m for v in coverage.values() for m in v["matches"]]
 st.html('<div class="ve-brand"><span><span class="ve-mark">V</span>Value Edge</span><small>FOOTBALL · DAKAR</small></div>')
-count = sum(m["day"] == TODAY.isoformat() for m in matches)
-summary = f"{count} rencontre{'s' if count != 1 else ''} au calendrier" if batch else "Calendrier non disponible"
+count = sum(m["day"] == TODAY.isoformat() and not coverage[m["code"]].get("stale") for m in matches)
+summary = f"{count} rencontre{'s' if count != 1 else ''} au calendrier" if batch and any(v.get("read") and not v.get("stale") for v in coverage.values()) else "Calendrier non disponible"
 st.html(f"""<div class="ve-hero">
 <svg viewBox="0 0 240 180" fill="none" aria-hidden="true">
 <g transform="rotate(-22 140 90)" stroke="#7ed4a3" stroke-width="1.3">
@@ -133,13 +144,19 @@ if issue:
 elif batch["warnings"]:
     st.warning("Couverture partielle · " + " · ".join(batch["warnings"]))
 if batch:
-    st.caption("Dernière collecte · " + instant(batch["created"]) + " · Dakar")
+    st.caption("Dernier traitement · " + instant(batch["created"]) + " · Dakar")
+    archived = [f"{LEAGUES[k]} · {instant(v.get('read'))}" for k, v in coverage.items() if v.get("stale")]
+    if archived:
+        st.warning("Relevés conservés, à vérifier — " + " / ".join(archived))
 st.html('<div class="ve-note"><b>Pas d\'analyse fiable aujourd\'hui</b><br>Les modèles sont en attente de validation.</div>')
 
 agenda, leagues, method = st.tabs(["Matchs", "Ligues", "Méthode"])
 with agenda:
     dates = [TODAY + timedelta(days=n) for n in range(7)]
-    selected = st.selectbox("Date à Dakar", dates, format_func=lambda d: "Aujourd’hui" if d == TODAY else label(d))
+    older = {date.fromisoformat(m["day"]) for m in matches if date.fromisoformat(m["day"]) < TODAY}
+    dates.extend(sorted(older, reverse=True))
+    selected = st.selectbox("Date à Dakar", dates, format_func=lambda d: "Aujourd’hui" if d == TODAY
+                            else ("Archive · " + label(d) + " " + str(d.year) if d < TODAY else label(d)))
     league = st.selectbox("Championnat", ["ALL", *LEAGUES], format_func=lambda c: LEAGUES.get(c, "Tous les championnats"))
     slots = {"Toutes les heures":(0,24), "Avant midi":(0,12), "12 h – 18 h":(12,18), "Dès 18 h":(18,24)}
     slot = st.selectbox("Heure", list(slots))
@@ -159,7 +176,12 @@ with agenda:
             st.caption("Aucune rencontre pour ces filtres dans les données reçues.")
     for match in sorted(show, key=lambda m:(m["time"] or "99:99", m["code"])):
         with st.container(border=True):
+            info = coverage[match["code"]]
+            if info.get("stale"):
+                st.caption("Archive · statut au " + instant(info.get("read")))
             match_header(match)
+            st.caption(("Fédération turque" if match["code"] == "TSL" else "football-data.org")
+                       + " · relevé du " + instant(match.get("read") or info.get("read")))
             if st.button("Voir la fiche", key=match["id"], width="stretch"):
                 details(match, coverage[match["code"]])
 with leagues:
@@ -169,12 +191,14 @@ with leagues:
         state = entry.get("state", EMPTY_TR if code == "TSL" else ND)
         if state == "Calendrier reçu":
             state = f"{len(entry['matches'])} sur 7 jours"
+        if entry.get("stale"):
+            state = "Archive · " + instant(entry.get("read"))
         lines += row(name, state)
     st.html(lines)
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. Seules les dates confirmées sont affichées en Süper Lig.")
 with method:
     st.markdown("**Comment lire le calendrier**")
-    st.write("Les rencontres et classements sont relevés à la demande. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
+    st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, vers 6 h à Dakar. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.write("Les probabilités, l’indice de confiance et la sélection des matchs restent désactivés jusqu’aux tests historiques par championnat.")
     st.caption("18+ · Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
