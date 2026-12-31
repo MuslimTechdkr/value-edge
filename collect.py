@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 from private_store import PrivateStore, StorageError
+from season_store import CURRENT, CODES, SeasonError, season_path, snapshot, ensure_no_loss, season_status
 
 ROOT = Path(__file__).resolve().parent
 DAKAR = ZoneInfo("Africa/Dakar")
@@ -60,7 +61,7 @@ class Client:
         if suffix != "" and suffix not in {
             f"/{c}/{resource}" for c in LEAGUES if c != "TSL"
             for resource in ("matches", "standings")
-        }:
+        } | {f"/{c}/matches?season=2025" for c in CODES}:
             raise FeedError("Ressource non autorisée")
         url = "https://api.football-data.org/v4/competitions" + suffix
         for attempt in range(3):
@@ -264,7 +265,7 @@ def backup(code, old, reason, warnings):
     return {"state": "Indisponible", "read": None, "matches": []}
 
 
-def read_league(client, code, info, day, old, warnings):
+def read_league(client, code, info, day, old, warnings, history=None):
     if not info or info.get("plan") not in (None, "TIER_ONE"):
         raise FeedError("Accès gratuit à vérifier")
     season = info.get("currentSeason") or {}
@@ -273,6 +274,12 @@ def read_league(client, code, info, day, old, warnings):
     payload = client.read(f"/{code}/matches")
     if not isinstance(payload.get("matches"), list) or not payload["matches"]:
         raise FeedError("Saison sans calendrier exploitable")
+    if history is not None and code in CODES:
+        try:
+            if history(code, payload) is True:
+                warnings.append(f"{code} · historique privé · saison trop ancienne")
+        except (SeasonError, StorageError):
+            warnings.append(f"{code} · historique privé · ancien relevé conservé")
     entry = dict(read=now().isoformat(), state="Calendrier reçu", matches=[])
     try:
         ranks = standings(client.read(f"/{code}/standings"))
@@ -292,7 +299,7 @@ def read_league(client, code, info, day, old, warnings):
     return entry
 
 
-def collect(client, previous=None, turkey_records=None):
+def collect(client, previous=None, turkey_records=None, history=None):
     at = now()
     today = at.date()
     previous = previous or {}
@@ -317,7 +324,7 @@ def collect(client, previous=None, turkey_records=None):
         try:
             if stopped:
                 raise FeedError(stopped)
-            result[code] = read_league(client, code, catalog.get(code), today, old, warnings)
+            result[code] = read_league(client, code, catalog.get(code), today, old, warnings, history)
         except (FeedError, AttributeError, ValueError, TypeError, KeyError) as error:
             reason = str(error) if isinstance(error, FeedError) else "format invalide"
             if "(429)" in reason or "(401)" in reason:
@@ -371,7 +378,8 @@ def report(batch, at):
                                    ("(429)", "quota fournisseur (429)"),
                                    ("Quota interne", "quota interne"),
                                    ("Accès gratuit", "championnat inaccessible"),
-                                   ("Fournisseur indisponible", "source indisponible")):
+                                   ("Fournisseur indisponible", "source indisponible"),
+                                   ("saison trop ancienne", "historique trop ancien")):
                 if any(marker in w for w in warnings):
                     state += " · " + reason
                     break
@@ -390,7 +398,18 @@ def main():
     if previous is not None:
         validate_snapshot(previous)
     records = store.read_turkey()
-    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records))
+    def save_history(code, payload):
+        path = season_path(code, CURRENT)
+        new = snapshot(code, CURRENT, payload, now())
+        old, sha = store.read_season(path)
+        ensure_no_loss(old, new)
+        serialized = json.dumps(new, ensure_ascii=False)
+        if key in serialized or token in serialized:
+            raise SeasonError("Lot refusé pour protéger les identifiants")
+        new["freshness"] = season_status(new, now().date())
+        store.write_season(path, new, sha)
+        return new["freshness"]["stale"]
+    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records, save_history))
     serialized = json.dumps(batch, ensure_ascii=False)
     if key in serialized or token in serialized:
         raise FeedError("Lot refusé pour protéger les identifiants")
@@ -415,3 +434,4 @@ if __name__ == "__main__":
         sys.exit(str(exc))
     except Exception:
         sys.exit("Format ou connexion inattendu. Aucune donnée sensible journalisée.")
+
