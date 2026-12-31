@@ -11,6 +11,7 @@ BASE = "https://api.github.com/repos/" + REPOSITORY
 LATEST_PATH = "data/latest.json"
 TURKEY_PATH = "data/turkey_confirmed.json"
 MAX_BYTES = 750000
+SEASON_PATHS = {f"history/football-data.org/{s}/{c}.json" for s in ("2025-26", "2026-27") for c in ("PL", "FL1")}
 
 
 class StorageError(Exception):
@@ -61,7 +62,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in (LATEST_PATH, TURKEY_PATH):
+        if path not in {LATEST_PATH, TURKEY_PATH} | SEASON_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -84,23 +85,37 @@ class PrivateStore:
     def read_turkey(self):
         return self._read(TURKEY_PATH)[0]
 
+    def read_season(self, path):
+        if path not in SEASON_PATHS:
+            raise StorageError("Saison non autorisée")
+        return self._read(path)
+
+    def write_season(self, path, batch, previous_sha):
+        if path not in SEASON_PATHS:
+            raise StorageError("Saison non autorisée")
+        self._write(path, batch, previous_sha, "Actualiser les résultats privés")
+
     def write_latest(self, batch, previous_sha):
+        self._write(LATEST_PATH, batch, previous_sha, "Actualiser le calendrier privé")
+
+    def _write(self, path, batch, previous_sha, message):
         raw = json.dumps(batch, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
         if len(raw) > MAX_BYTES:
             raise StorageError("Lot trop grand, ancien lot conservé")
         if self._token.encode() in raw:
             raise StorageError("Lot refusé pour protéger les identifiants")
         self.verify_private()
-        payload = {"message": "Actualiser le calendrier privé", "branch": "main",
+        payload = {"message": message, "branch": "main",
                    "content": base64.b64encode(raw).decode("ascii"),
                    "committer": {"name": "Value Edge", "email": "41898282+github-actions[bot]@users.noreply.github.com"}}
         if previous_sha is not None:
             if not re.fullmatch(r"[a-f0-9]{40}", previous_sha):
                 raise StorageError("Version de stockage invalide")
             payload["sha"] = previous_sha
-        self._request("/contents/" + LATEST_PATH, "PUT", payload)
+        self._request("/contents/" + path, "PUT", payload)
 
 
 def read_for_app(token):
     """Lecture seule ; aucune clé fournisseur et aucune écriture."""
     return PrivateStore(token).read_latest()[0] if token else None
+

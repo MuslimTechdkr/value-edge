@@ -1,0 +1,38 @@
+name: Value Edge - Archives privées 3A
+on:
+  workflow_dispatch:
+    inputs:
+      probe_previous:
+        description: "Vérifier gratuitement 2025/26 (2 appels maximum)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: value-edge-private-collection
+  cancel-in-progress: false
+jobs:
+  archives:
+    if: github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Vérifier l'accès 2025/26 (facultatif)
+        if: inputs.probe_previous
+        env:
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E probe2025.py
+      - name: Vérifier et stocker les archives dans le dépôt privé
+        if: always() && !cancelled()
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E history3a.py
+

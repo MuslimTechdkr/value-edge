@@ -34,3 +34,7 @@ Football data provided by the Football-Data.org API
 Résultats et horaires potentiellement retardés. Pas de redistribution publique, pas de logos. Retirer les données couvertes à la résiliation. Tests historiques et modèles à l'étape 3 uniquement.
 
 18+ · Les paris présentent un risque de perte. Aucun résultat n'est garanti.
+
+### Lot 3A (proposition)
+
+Voir [HISTORY_3A.md](HISTORY_3A.md) : archives privées et contrôle de qualité, sans modèle.

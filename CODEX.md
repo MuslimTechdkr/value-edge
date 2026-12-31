@@ -9,3 +9,7 @@ Vérifie la fréquence de deux heures (minute 07 des heures paires à Dakar), ca
 Pour le futur déploiement privé Streamlit : un jeton indépendant VALUE_EDGE_READ_TOKEN en lecture seule du dépôt de données, stocké exclusivement dans les secrets serveur Streamlit. Aucun jeton d'écriture ni clé football-data.org dans Streamlit. Voir README.md.
 
 Crée une branche et une PR ; ne fusionne pas, ne fais pas de push forcé ni de modification de visibilité. Rapporte les tests réellement exécutés. Arrête-toi avant l'étape 3, les notes d'absence, Telegram et le déploiement. Le seuil 70/100 devra être justifié par les tests. Les notes d'absence devront être durables hors du disque Streamlit. Révision après 500 nouveaux matchs au total et suivi séparé par championnat.
+
+## Autorisation limitée au lot 3A
+
+Voir [HISTORY_3A.md](HISTORY_3A.md). Aucun modèle, examen final, score de confiance, pronostic ni combiné avant validation explicite.
