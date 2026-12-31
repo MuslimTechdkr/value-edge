@@ -1,6 +1,6 @@
 """Matchs inventés. Aucun réseau."""
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import unittest
@@ -74,14 +74,35 @@ class NbaDataTests(unittest.TestCase):
 
     def test_past_seasons_never_rewritten(self):
         store, client = Store(), Mock()
-        client.season.side_effect = lambda s: [game(s, season=s)]
+        client.season.side_effect = lambda s, dates=(): [game(s, season=s)]
         self.assertIsNone(n.run(store, client, "cle", AT))
         self.assertEqual(client.season.call_count, len(n.SEASONS))
         self.assertIsNone(n.run(store, client, "cle", AT))
         self.assertEqual(client.season.call_count, len(n.SEASONS) + 1)
-        client.season.side_effect = lambda s: []
-        self.assertIn("ancien relevé", n.run(store, client, "cle", AT))
+        client.season.side_effect = lambda s, dates=(): []
+        self.assertIn("ancien relevé", n.run(store, client, "cle", AT + timedelta(hours=21)))
         self.assertEqual(len(store.data[ps.nba_path(2026)]["rows"]), 1)
+
+    def test_short_window_keeps_old_results_and_full_read_daily(self):
+        store, seen = Store(), []
+        client = Mock()
+
+        def games(season, dates=()):
+            seen.append(dates)
+            return [game(1, season=season)] + [game(2, season=season, date=f"{season}-12-28")] * (season == 2026)
+        client.season.side_effect = games
+        n.run(store, client, "cle", AT)
+        client.season.side_effect = lambda season, dates=(): (seen.append(dates), [
+            game(2, season=season, date="2026-12-28"), game(3, season=season, date="2026-12-30")])[1]
+        self.assertIsNone(n.run(store, client, "cle", AT + timedelta(hours=3)))
+        self.assertEqual([k for k, _ in seen[-1]], ["start_date", "end_date"])
+        self.assertEqual([r.split("|")[0] for r in store.data[ps.nba_path(2026)]["rows"]], ["1", "2", "3"])
+        client.season.side_effect = lambda season, dates=(): (seen.append(dates), [])[1]
+        self.assertIn("ancien relevé", n.run(store, client, "cle", AT + timedelta(hours=6)))
+        self.assertEqual(len(store.data[ps.nba_path(2026)]["rows"]), 3)
+        client.season.side_effect = games
+        n.run(store, client, "cle", AT + timedelta(hours=21))
+        self.assertEqual(seen[-1], ())
 
     def test_paths_closed(self):
         store = ps.PrivateStore("github_pat_x")

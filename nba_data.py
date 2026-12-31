@@ -33,8 +33,8 @@ class Client:
         self._key, self.calls, self.next_at = key, 0, 0.0
         self.opener = build_opener(NoRedirect)
 
-    def page(self, season, cursor=None):
-        query = [("seasons[]", season), ("per_page", 100)] + ([("cursor", cursor)] if cursor else [])
+    def page(self, season, cursor=None, dates=()):
+        query = [("seasons[]", season), ("per_page", 100), *dates] + ([("cursor", cursor)] if cursor else [])
         for attempt in range(4):
             if self.calls >= MAX_CALLS:
                 raise NbaError("Limite interne d'appels atteinte.")
@@ -59,10 +59,10 @@ class Client:
                 self.next_at = time.monotonic() + 30
         raise NbaError("Fournisseur indisponible.")
 
-    def season(self, season):
+    def season(self, season, dates=()):
         games, cursor, seen = [], None, set()
         for _ in range(MAX_PAGES):
-            data = self.page(season, cursor)
+            data = self.page(season, cursor, dates)
             games += data["data"]
             cursor = (data.get("meta") or {}).get("next_cursor")
             if not cursor:
@@ -118,6 +118,24 @@ def snapshot(season, games, at):
             "teams": teams, "not_final": waiting, "late": late, "next": sorted(soon), "rows": rows}
 
 
+def recent(at):
+    """Dix jours passés et trois à venir : deux pages au lieu de quatorze."""
+    today = at.astimezone(EAST).date()
+    return (("start_date", today - timedelta(days=10)), ("end_date", today + timedelta(days=3)))
+
+
+def merge(old, new, at):
+    """Garde les anciens résultats ; dans la fenêtre relue, le nouveau relevé fait foi."""
+    start = recent(at)[0][1].isoformat()
+    ids = {r.split("|")[0] for r in new["rows"]}
+    rows = [r for r in old["rows"] if r.split("|")[0] not in ids]
+    if any(r.split("|")[1] >= start for r in rows):
+        raise NbaError("Résultats précédents absents, ancien relevé conservé.")
+    rows += new["rows"]
+    rows.sort(key=lambda r: (r.split("|")[1], int(r.split("|")[0])))
+    return {**new, "teams": {**old["teams"], **new["teams"]}, "rows": rows, "full_at": old["full_at"]}
+
+
 def summary(data):
     parts = [r.split("|") for r in data["rows"]]
     return {"status": "ok", "teams": len(data["teams"]), "played": len(parts), "not_final": data["not_final"],
@@ -135,7 +153,10 @@ def run(store, client, secret, at):
         if kept is not None and season != CURRENT:
             continue  # saison passée déjà relevée : jamais réécrite
         try:
-            data = snapshot(season, client.season(season), at)
+            # Relecture complète une fois par jour, fenêtre courte le reste du temps.
+            short = bool(kept) and "full_at" in kept and at - datetime.fromisoformat(kept["full_at"]) < timedelta(hours=20)
+            data = snapshot(season, client.season(season, recent(at)) if short else client.season(season), at)
+            data = merge(kept, data, at) if short else {**data, "full_at": at.isoformat()}
             if secret in json.dumps(data):
                 raise NbaError("Lot refusé.")
             if kept is not None and not {r.split("|")[0] for r in kept["rows"]} <= {r.split("|")[0] for r in data["rows"]}:
