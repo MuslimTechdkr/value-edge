@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from urllib.request import Request, build_opener
 from private_store import PrivateStore, NoRedirect, MAX_BYTES
+from season_store import CURRENT, PRIOR, season_path, freshness, season_status
 
 SOURCE = "openfootball/football.json"
 REV = "d2e7f3a19cc33c927bc094a6206e6251475cfa20"
@@ -19,6 +20,8 @@ COVID = {"2019-20": "perturbation majeure", "2020-21": "restrictions majeures",
          "2021-22": "période de transition à contrôler"}
 REPORT = "history/lot3a-audit.json"
 ALIASES = "history/team_aliases.json"
+REGISTRY = "history/club_registry.json"
+PROBE = "history/football-data.org/2025-26/probe.json"
 ARCHIVES = {f"history/openfootball/{s}/{c}.json" for s in SEASONS for c in LEAGUES}
 
 
@@ -45,7 +48,7 @@ def expected(code, season):
 class HistoryStore(PrivateStore):
     """Chemins fermés, aucun accès d'écriture au calendrier ni aux alias."""
     def read(self, path):
-        if path not in ARCHIVES | {REPORT, ALIASES}:
+        if path not in ARCHIVES | {REPORT, ALIASES, REGISTRY, PROBE}:
             raise HistoryError("Chemin historique interdit")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -63,7 +66,7 @@ class HistoryStore(PrivateStore):
             raise HistoryError("Archive privée invalide") from None
 
     def write(self, path, obj, sha):
-        if path not in ARCHIVES | {REPORT}:
+        if path not in ARCHIVES | {REPORT, PROBE}:
             raise HistoryError("Écriture historique interdite")
         raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
         if len(raw) > MAX_BYTES or self._token.encode() in raw:
@@ -162,7 +165,7 @@ def audit_archive(code, season, envelope, as_of):
             "home_win_rate": sum(v[0]>v[1] for _, v in valid_scores)/n if n else None,
             "longest_gap_days": max(((b-a).days for a,b in zip(days, days[1:])), default=None)}
     if role(season) == "current":
-        out["last_scored_date"] = max((d.isoformat() for d, _ in valid_scores), default=None)
+        out.update(freshness(max((d.isoformat() for d, _ in valid_scores), default=None), as_of))
     return out, names
 
 
@@ -184,9 +187,9 @@ def covid_comparison(seasons):
     return result
 
 
-def identity_report(names, latest, aliases, as_of):
+def identity_report(names, latest, aliases, as_of, season_rosters=None):
     # Correspondances littérales = candidats, jamais preuve. Un alias est accepté seulement
-    # si une personne a fourni deux références explicites et une identité actuelle vérifiable.
+    # si une personne a fourni deux références explicites ; absence du calendrier non bloquante.
     index = defaultdict(set)
     verified_ids = defaultdict(set)
     for code in LEAGUES:
@@ -196,6 +199,11 @@ def identity_report(names, latest, aliases, as_of):
                 if isinstance(n, str) and isinstance(ident, str) and re.fullmatch(r"fd:[0-9]+", ident):
                     index[(code, n)].add(ident)
                     verified_ids[(code, ident)].add(n)
+    for code, roster in (season_rosters or {}).items():
+        for ident, n in roster.items():
+            if isinstance(n, str) and isinstance(ident, str) and re.fullmatch(r"fd:[0-9]+", ident):
+                index[(code, n)].add(ident)
+                verified_ids[(code, ident)].add(n)
     aliases = aliases if isinstance(aliases, list) else []
     rules = defaultdict(list)
     for a in aliases:
@@ -212,8 +220,9 @@ def identity_report(names, latest, aliases, as_of):
                 a = rule[0]
                 ident = a.get("fd_id")
                 if (a.get("confirmed") is True and isinstance(ident, str)
-                    and isinstance(a.get("fd_name"), str)
-                    and a["fd_name"] in verified_ids[(code, ident)]
+                    and isinstance(a.get("fd_name"), str) and bool(a["fd_name"].strip())
+                    and bool(re.fullmatch(r"fd:[0-9]+", ident))
+                    and (not verified_ids[(code, ident)] or a["fd_name"] in verified_ids[(code, ident)])
                     and isinstance(a.get("source_evidence"), str)
                     and a["source_evidence"].startswith("https://github.com/openfootball/")
                     and isinstance(a.get("fd_evidence"), str)
@@ -225,15 +234,64 @@ def identity_report(names, latest, aliases, as_of):
     return results
 
 
+def validate_registry(registry, by_season):
+    """Table explicite ; jamais deux identités internes pour un nom ou un club fournisseur."""
+    if not isinstance(registry, list):
+        raise HistoryError("Table de clubs absente")
+    indexes, club_ids, provider_ids = {}, set(), set()
+    for entry in registry:
+        code, ident, names = entry["league"], entry["club_id"], entry["source_names"]
+        if (code not in LEAGUES or not isinstance(ident, str) or
+                not re.fullmatch(r"ve:"+code+r":[0-9]{3}", ident) or ident in club_ids
+                or not isinstance(names, list) or not names):
+            raise HistoryError("Identité interne invalide ou en double")
+        club_ids.add(ident)
+        provider = entry.get("fd_id")
+        if provider is not None:
+            if not isinstance(provider, str) or not re.fullmatch(r"fd:[0-9]+", provider) or provider in provider_ids:
+                raise HistoryError("Un club fournisseur compte deux fois")
+            provider_ids.add(provider)
+        for name in names:
+            if not isinstance(name, str) or not name or (code, name) in indexes:
+                raise HistoryError("Un nom de club compte deux fois")
+            indexes[(code, name)] = ident
+    for (code, season), names in by_season.items():
+        if any((code, n) not in indexes for n in names):
+            raise HistoryError("Club absent de la table")
+        ids = [indexes[(code, n)] for n in names]
+        if len(set(ids)) != len(ids):
+            raise HistoryError("Un club compte deux fois dans la même saison")
+    return {"valid_structure": True, "clubs": len(club_ids),
+            "pending_alias_groups": sum(len(r["source_names"]) > 1 and r.get("status") != "approved" for r in registry),
+            "all_cross_source_ids_confirmed": False}
+
+
 def run(store, as_of):
     report = {"lot": "3A", "as_of": as_of.isoformat(), "revision": REV, "leagues": {},
               "odds_status": "not_imported_permission_pending", "model_status": "not_started",
               "ready_for_final": False}
     names = defaultdict(set)
+    by_season = {}
     # Lecture du calendrier actuel uniquement pour les identités. Pas de données vers les logs.
     latest, _ = store.read_latest()
     aliases, _ = store.read(ALIASES)
+    registry, _ = store.read(REGISTRY)
+    probe, _ = store.read(PROBE)
+    report["previous_season_probe"] = probe
+    rosters = defaultdict(dict)
+    report["current_football_data"] = {}
+    report["previous_football_data"] = {}
     for code in LEAGUES:
+        current, _ = store.read_season(season_path(code, CURRENT))
+        previous, _ = store.read_season(season_path(code, PRIOR))
+        for data in (previous, current):
+            if data:
+                rosters[code].update(data["teams"])
+        report["current_football_data"][code] = season_status(current, as_of)
+        report["previous_football_data"][code] = {"source": "football-data.org",
+            "available": previous is not None, "played": len(previous["results"]) if previous else None,
+            "complete": bool(previous and len(previous["results"]) == expected(code, PRIOR)),
+            "combined_with_openfootball": False}
         report["leagues"][code] = {}
         for season in SEASONS:
             path = f"history/openfootball/{season}/{code}.json"
@@ -244,18 +302,25 @@ def run(store, as_of):
                 if old is None:
                     store.write(path, envelope, version)
                 names[code].update(season_names)
+                by_season[(code, season)] = season_names
                 report["leagues"][code][season] = info
             except Exception:
                 # Erreurs privées catégorielles, aucune donnée ni traceback public.
                 report["leagues"][code][season] = {"role": role(season), "complete": False,
                                                   "error": "archive_indisponible_ou_invalide"}
-    report["identity_review"] = identity_report(names, latest or {}, aliases, as_of)
+    try:
+        report["club_registry"] = validate_registry(registry, by_season)
+    except (HistoryError, KeyError, TypeError, ValueError):
+        report["club_registry"] = {"valid_structure": False, "error": "table_absente_ou_invalide"}
+    report["identity_review"] = identity_report(names, latest or {}, aliases, as_of, rosters)
     report["covid_comparison_vs_2018_19"] = {c: covid_comparison(report["leagues"][c]) for c in LEAGUES}
     report["holdout_complete"] = {c: report["leagues"][c]["2025-26"]["complete"] for c in LEAGUES}
     # Lot 3A ne peut jamais autoriser l'examen final ou la publication d'un modèle.
     _, version = store.read(REPORT)
     store.write(REPORT, report, version)
-    return not all(report["leagues"][c][s]["complete"] for c in LEAGUES for s in SEASONS[:-1])
+    return (not all(report["leagues"][c][s]["complete"] for c in LEAGUES for s in SEASONS[:-1])
+            or not report["club_registry"]["valid_structure"]
+            or any(v["stale"] for v in report["current_football_data"].values()))
 
 
 def main():
@@ -275,3 +340,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
