@@ -161,26 +161,31 @@ def tile(item):
 
 
 def show_combos(day):
-    """Les deux combinés du jour choisi, avec leur vraie chance."""
+    """Les deux combinés, tout de suite lisibles : chance, cote juste et équipes choisies."""
     found = ((ledger or {}).get("combos") or {}).get(day.isoformat(), {})
     if not found:
         return
-    section("Combinés")
+    section("Combinés, " + ("aujourd’hui" if day == TODAY else label(day).lower()))
+    cells = teams = details_ = ""
     for kind, name in combos.KINDS.items():
         c = found.get(kind)
         if not c:
             continue
         state = {"gagne": ", gagné", "perdu": ", perdu", "annule": ", annulé"}.get(c["state"], "")
-        lines = ""
+        cells += (f'<div><span class="j-num">{combos.chance(c["p"])}</span><b>{txt(name)}{state}</b><br>'
+                  f'cote juste {combos.odds(c["p"])}</div>')
+        picks = []
         for x in c["legs"]:
             home, away = journal.short(x["home"]), journal.short(x["away"])
-            pick = (home, "Match nul", away)[x["pick"]]
-            lines += row(pick, f"{home} – {away}, {combos.chance(x['p'])}")
-        st.html(f"""<div class="j-two"><div><span class="j-num">{combos.chance(c['p'])}</span>{txt(name)}{state}</div>
-            <div><span class="j-num">{combos.odds(c['p'])}</span>cote juste selon le modèle</div></div>""")
-        with st.expander(f"Voir les {len(c['legs'])} matchs"):
-            st.html(lines)
-    small("La cote juste vient du modèle. Un bookmaker paie moins, donc un combiné fait perdre à la longue. "
+            pick = (home, f"nul {home} – {away}", away)[x["pick"]]
+            picks.append(pick)
+            details_ += row(pick, f"{home} – {away}, {combos.chance(x['p'])}")
+        teams += f'<div class="j-row j-pick"><span><b>{txt(name)}</b></span><span>{txt(", ".join(picks))}</span></div>'
+        details_ += "" if kind == "cascadeur" else '<div class="j-gap"></div>'
+    st.html(f'<div class="j-two">{cells}</div>{teams}')
+    with st.expander("Voir les matchs des combinés"):
+        st.html(details_)
+    small("Cote calculée par le modèle. Un bookmaker paie moins, donc un combiné fait perdre à la longue. "
           "Ce n'est pas un conseil de pari.")
 
 
@@ -201,6 +206,11 @@ with agenda:
     ahead = perf.ahead(ledger, now())
     if ahead and perf.old(ledger, now()):
         st.warning("Analyses à actualiser. Dernier calcul le " + instant(ledger["updated"]) + ".")
+    # Les combinés du jour, ou à défaut du prochain jour de match, dès l'ouverture.
+    next_combos = min((date.fromisoformat(d) for d in ((ledger or {}).get("combos") or {}) if d >= TODAY.isoformat()), default=None)
+    if next_combos:
+        show_combos(next_combos)
+        section("Les matchs")
     dates = [TODAY + timedelta(days=n) for n in range(7)]
     older = {date.fromisoformat(m["day"]) for m in matches if date.fromisoformat(m["day"]) < TODAY}
     dates.extend(sorted(older, reverse=True))
@@ -235,7 +245,7 @@ with agenda:
                     tile(match)
             small("Le chiffre est la chance, en %, de l'équipe en gras. En rouge à partir de 50.")
         small(perf.WARNING)
-        if league == "ALL" and slot == "Toutes les heures":
+        if league == "ALL" and slot == "Toutes les heures" and selected != next_combos:
             show_combos(selected)
     elif show or not ahead:
         names = [LEAGUES[c] for c in LEAGUES if perf.is_open(ledger, c)]
@@ -243,7 +253,7 @@ with agenda:
             {txt("Championnats analysés : " + ", ".join(names) + ".") if names else ""}</div>""")
     others = [m for m in show if m not in analysed]
     if others:
-        section("Ailleurs, sans analyse" if analysed else "Les matchs")
+        section("Ailleurs, sans analyse" if analysed or next_combos else "Les matchs")
         with st.container(key="grille-autres"):
             for match in others:
                 tile(match)

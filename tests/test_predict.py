@@ -279,6 +279,22 @@ class DisplayTests(unittest.TestCase):
         app.button[0].click().run()
         self.assertFalse(app.exception)
 
+    def test_combos_are_the_first_thing_shown(self):
+        day = c.now().date() + timedelta(days=2)
+        leg = {"id": "fd:1", "code": "PL", "kickoff": f"{day}T15:00:00+00:00", "home": "Club <A>", "away": "Club B", "pick": 0, "p": .7}
+        combo = {"legs": [leg, {**leg, "id": "fd:2", "home": "Club C", "pick": 2}], "p": .49, "start": leg["kickoff"],
+                 "computed": c.now().isoformat(), "state": "avant"}
+        old = (c.now().date() - timedelta(days=1)).isoformat()
+        app = self.page([self.item(c.now().replace(hour=23, minute=59))],
+                        {**ledger({}), "combos": {old: {"jour": {**combo, "p": .34}}, day.isoformat(): {"jour": combo, "cascadeur": {**combo, "p": .0076}}}})
+        self.assertFalse(app.exception)
+        html = self.text(app)
+        self.assertIn("49\u00a0%", html)
+        self.assertNotIn("34\u00a0%", html.split("Test sur")[0])
+        self.assertIn("Club &lt;A&gt;, Club B", html)
+        self.assertNotIn("Club <A>", html)
+        self.assertLess(html.index("Cascadeur"), html.index("Les matchs"))
+
     def test_new_token_is_used_immediately(self):
         seen = []
         with patch("private_store.read_for_app", side_effect=lambda t: seen.append(t)), \
