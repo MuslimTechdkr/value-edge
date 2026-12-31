@@ -274,8 +274,9 @@ class DisplayTests(unittest.TestCase):
         app = self.page([self.item(kick)], ledger({"fd:9": entry}))
         self.assertFalse(app.exception)
         html = self.text(app)
-        self.assertIn("Club &lt;A&gt; à 60\u00a0% contre Club B", html)
         self.assertNotIn("Club <A>", html)
+        self.assertIn("**Club A**", app.button[0].label)
+        self.assertIn("`60`", app.button[0].label)
         app.button[0].click().run()
         self.assertFalse(app.exception)
 
@@ -291,7 +292,8 @@ class DisplayTests(unittest.TestCase):
         html = self.text(app)
         self.assertIn("49\u00a0%", html)
         self.assertNotIn("34\u00a0%", html.split("Test sur")[0])
-        self.assertIn("Club &lt;A&gt;, Club B", html)
+        self.assertIn('<div class=t-jour><i>70</i>Club &lt;A&gt;</div><div class=t-jour><i>70</i>Club B</div>', html)
+        self.assertIn("Les 2 en jaune, cote 2,04", html)
         self.assertNotIn("Club <A>", html)
         self.assertLess(html.index("Cascadeur"), html.index("Les matchs"))
 

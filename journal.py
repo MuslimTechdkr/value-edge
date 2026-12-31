@@ -1,4 +1,4 @@
-"""Mise en mots du journal : noms courts et titre du jour. Aucun réseau."""
+"""Noms courts et issue favorite. Aucun réseau."""
 import re
 
 import performance as perf
@@ -47,68 +47,14 @@ def short(name):
     return cut if len(cut) > 3 and name != "AC Milan" else name
 
 
-def percent(e, i):
-    return f"{perf.percents(e['probs'])[i]}{NB}%"
-
-
 def favourite(e):
     """Position de l'issue la plus probable : 0 domicile, 1 nul, 2 extérieur."""
     return perf.pick(e["probs"])
 
 
-def lead(entries):
-    """Analyse la plus nette du jour, matchs à venir d'abord."""
-    waiting = [e for e in entries if e["state"] == "avant"]
-    return max(waiting or entries, key=lambda e: (max(e["probs"]), e["id"]), default=None)
-
-
-def of(name):
-    return ("d'" if name[0] in "AEIOUÉÈ" else "de ") + name
-
-
-def score(pair):
-    """Score insécable : jamais coupé en fin de ligne."""
-    return f"{pair[0]}\u2060–\u2060{pair[1]}"
-
-
 def strong(e):
-    """Seuil du rouge, jugé sur le pourcentage affiché."""
+    """Seuil du jaune, jugé sur le pourcentage affiché."""
     return max(perf.percents(e["probs"])) >= 50
-
-
-def headline(e):
-    home, away = short(e["home"]), short(e["away"])
-    if e["state"] == "termine":
-        return f"{home} {score(e['result'])} {away}"
-    i = favourite(e)
-    if i == 1:
-        return f"Match nul à {percent(e, 1)} entre {home} et {away}"
-    team, other = (home, away) if i == 0 else (away, home)
-    return f"{team} à {percent(e, i)} contre {other}"
-
-
-def standfirst(e, alone=False):
-    """Deux ou trois phrases, tirées uniquement de l'analyse enregistrée."""
-    home, away = short(e["home"]), short(e["away"])
-    i = favourite(e)
-    who = (home, "le nul", away)[i]
-    if e["state"] == "termine":
-        good = perf.outcome(e["result"]) == i
-        return f"Avant le match, le modèle voyait {who} à {percent(e, i)}. {'Bon résultat.' if good else 'Raté.'}"
-    if max(e["probs"]) < .45:
-        text = "Match très ouvert : aucune issue ne se détache."
-    elif alone:
-        text = "Le seul match analysé du jour."
-    else:
-        text = "L'avantage le plus net du jour."
-    others = [f"{label} à {percent(e, k)}" for k, label in
-              enumerate((f"victoire {of(home)}", "nul", f"victoire {of(away)}")) if k != i]
-    text += f" Les autres issues : {others[0]}, {others[1]}."
-    new = [n for n, flag in zip((home, away), e["promoted"]) if flag]
-    if new:
-        text += (f" {new[0]} est promu" if len(new) == 1 else f" {new[0]} et {new[1]} sont promus")
-        text += " : peu de résultats connus, analyse moins précise."
-    return text
 
 
 def plain(text):

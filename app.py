@@ -103,7 +103,7 @@ def small(text):
 
 
 def odds(e):
-    """Les trois issues ; en rouge si l'une atteint 50 %."""
+    """Les trois issues ; en jaune si l'une atteint 50 %."""
     parts, best = perf.percents(e["probs"]), journal.favourite(e)
     cells = ""
     for i, name in enumerate((journal.short(e["home"]), "Match nul", journal.short(e["away"]))):
@@ -166,7 +166,7 @@ def tile(item):
         if e and e["state"] == "termine":
             status += ", modèle : " + ("bon" if perf.outcome(e["result"]) == best else "raté")
     elif e:
-        kind, number = "net" if journal.strong(e) else "simple", str(perf.percents(e["probs"])[best])
+        number = str(perf.percents(e["probs"])[best])
         if best == 1:
             status += ", nul favori"
     status += " " + LEAGUES[item["code"]]
@@ -175,29 +175,44 @@ def tile(item):
         details(item, info)
 
 
+def pick_of(x):
+    home, away = journal.short(x["home"]), journal.short(x["away"])
+    return (home, f"Nul {home} – {away}", away)[x["pick"]], f"{home} – {away}"
+
+
+def pitch(found):
+    """Équipes des deux combinés, placées comme des joueurs. En jaune, celles du combiné du jour."""
+    daily = {x["id"] for x in found.get("jour", {}).get("legs", [])}
+    legs = {x["id"]: x for kind in combos.KINDS for x in found.get(kind, {}).get("legs", [])}
+    legs = sorted(legs.values(), key=lambda x: (-x["p"], x["id"]))
+    lines = ""
+    for i in range(0, len(legs), 3):
+        lines += '<div class="t-line">' + "".join(
+            f'<div{" class=t-jour" if x["id"] in daily else ""}><i>{100 * x["p"]:.0f}</i>{txt(pick_of(x)[0])}</div>'
+            for x in legs[i:i + 3]) + "</div>"
+    return f'<div class="t-pitch">{lines}</div>'
+
+
 def show_combos(day):
     """Les deux combinés, tout de suite lisibles : chance, cote juste et équipes choisies."""
     found = ((ledger or {}).get("combos") or {}).get(day.isoformat(), {})
     if not found:
         return
     section("Combinés, " + ("aujourd’hui" if day == TODAY else label(day).lower()))
-    cells = teams = details_ = ""
+    cells = details_ = ""
     for kind, name in combos.KINDS.items():
         c = found.get(kind)
         if not c:
             continue
         state = {"gagne": ", gagné", "perdu": ", perdu", "annule": ", annulé"}.get(c["state"], "")
-        cells += (f'<div><span class="j-num">{combos.chance(c["p"])}</span><b>{txt(name)}{state}</b><br>'
-                  f'cote juste {combos.odds(c["p"])}</div>')
-        picks = []
+        n = len(c["legs"])
+        cells += (f'<div{" class=t-jour" if kind == "jour" else ""}><b>{txt(name)}{state}</b><span class="j-num">{combos.chance(c["p"])}</span>'
+                  f'{f"Les {n} en jaune" if kind == "jour" else f"{n} équipes"}, cote {combos.odds(c["p"])}</div>')
+        details_ += f'<div class="j-h2">{txt(name)}</div>'
         for x in c["legs"]:
-            home, away = journal.short(x["home"]), journal.short(x["away"])
-            pick = (home, f"nul {home} – {away}", away)[x["pick"]]
-            picks.append(pick)
-            details_ += row(pick, f"{home} – {away}{', hockey' if x['code'] == 'NHL' else ''}, {combos.chance(x['p'])}")
-        teams += f'<div class="j-row j-pick"><span><b>{txt(name)}</b></span><span>{txt(", ".join(picks))}</span></div>'
-        details_ += "" if kind == "cascadeur" else '<div class="j-gap"></div>'
-    st.html(f'<div class="j-two">{cells}</div>{teams}')
+            pick, game = pick_of(x)
+            details_ += row(pick, f"{game}{', hockey' if x['code'] == 'NHL' else ''}, {combos.chance(x['p'])}")
+    st.html(f'<div class="t-two">{cells}</div>{pitch(found)}')
     with st.expander("Voir les matchs des combinés"):
         st.html(details_)
     if any(x["code"] == "NHL" for c in found.values() for x in c["legs"]):
@@ -206,14 +221,11 @@ def show_combos(day):
           "Ce n'est pas un conseil de pari.")
 
 
-def duel(kicker, home, away, p):
-    """Un match à deux issues : heure, chances et équipes. Rend les noms insécables."""
-    home, away = sports.NB.join(home.split()), sports.NB.join(away.split())
-    parts, best = sports.percents(p), 0 if p >= .5 else 1
-    cells = "".join(f'<div><span class="j-num{" j-red" if i == best and parts[i] >= 60 else ""}">{parts[i]}{sports.NB}%</span>'
-                    f'{"<b>" if i == best else ""}{txt(n)}{"</b>" if i == best else ""}</div>' for i, n in enumerate((home, away)))
-    st.html(f'<div class="j-kicker j-when">{kicker}</div><div class="j-two">{cells}</div>')
-    return home, away
+def duel(kicker, home, away, p, more=False):
+    """Un match à deux issues : heure, équipes, chance du favori en gras."""
+    best = 0 if p >= .5 else 1
+    names = "".join(f"<span>{'<b>' if i == best else ''}{txt(n)}{'</b>' if i == best else ''}</span>" for i, n in enumerate((home, away)))
+    st.html(f'<div class="t-match{" t-more" if more else ""}"><small>{kicker}</small><span>{names}</span><i>{sports.percents(p)[best]}</i></div>')
 
 
 batch, issue = read_batch()
@@ -257,21 +269,11 @@ with agenda:
             and (slot == "Toutes les heures" or (m["time"] and start <= int(m["time"][:2]) < end))]
     show.sort(key=lambda m: (m["time"] or "99:99", m["code"], m["id"]))
     analysed = [m for m in show if perf.find(ledger, m)]
-    top = journal.lead([perf.find(ledger, m) for m in analysed])
-    if top:
-        first = next(m for m in analysed if m["id"] == top["id"])
-        st.html(f"""<article class="j-lead"><div class="j-kicker">{txt(LEAGUES[first['code']])}, {txt(first['time'] or first['status'])}</div>
-            <h1>{txt(journal.headline(top))}</h1><p>{txt(journal.standfirst(top, len(analysed) == 1))}</p></article>""")
-        if st.button("Lire la fiche du match", key=f"une-{first['id']}"):
-            details(first, coverage[first["code"]])
-        rest = [m for m in analysed if m is not first]
-        if rest:
-            section("Les autres affiches")
-            with st.container(key="grille-analyses"):
-                for match in rest:
-                    tile(match)
-            small("Le chiffre est la chance, en %, de l'équipe en gras. En rouge à partir de 50.")
-        small(perf.WARNING)
+    if analysed:
+        with st.container(key="grille-analyses"):
+            for match in analysed:
+                tile(match)
+        small("Le chiffre est la chance, en %, de l'équipe en gras. " + perf.WARNING)
         if league == "ALL" and slot == "Toutes les heures" and selected != next_combos:
             show_combos(selected)
     elif show or not ahead:
@@ -304,7 +306,7 @@ with basket:
         section("Aujourd’hui, " + label(day).lower() if day == TODAY else label(day))
         for t, h, a, p in games:
             if p is not None:
-                duel(t.strftime("%H:%M") + (", commencé" if t <= now() else ""), h, a, p)
+                duel(t.strftime("%H:%M") + ("<br>débuté" if t <= now() else ""), h, a, p)
         plain = "".join(row(f"{h} – {a}", t.strftime("%H:%M")) for t, h, a, p in games if p is None)
         if plain:
             st.html(plain)
@@ -312,7 +314,7 @@ with basket:
         section("Résultats, " + label(date.fromisoformat(day)).lower())
         st.html("".join(row(f"{h} – {a}", sports.basket_result(x, y, more, p)) for h, a, x, y, more, p in games))
     if nba:
-        small("Prévisions calculées le jour du match, avec les absents connus. Heures de Dakar, résultats classés par jour américain. Ce n'est pas un conseil de pari.")
+        small("Le chiffre est la chance, en %, de l'équipe en gras. Prévisions calculées le jour du match, avec les absents connus. Heures de Dakar, résultats classés par jour américain. Ce n'est pas un conseil de pari.")
         small("Sources : BALLDONTLIE (matchs), SportsDataverse, CC BY 4.0, d'après ESPN (joueurs, absents). Dernier relevé : " + instant(nba["season"].get("retrieved_at")) + ".")
 with hockey:
     nhl = read_other("hockey", sports.checked_hockey)
@@ -324,8 +326,8 @@ with hockey:
     for day, games in coming.items():
         section(("Aujourd’hui, " if day == TODAY else "") + (label(day).lower() if day == TODAY else label(day)))
         for e in games:
-            home, away = duel(sports.when(e["start"]).strftime("%H:%M") + (", commencé" if e["state"] == "fige" else ""),
-                              NHL[e["home"]], NHL[e["away"]], e["p"])
+            home, away = NHL[e["home"]], NHL[e["away"]]
+            duel(sports.when(e["start"]).strftime("%H:%M") + ("<br>débuté" if e["state"] == "fige" else ""), home, away, e["p"], True)
             with st.expander("Bookmaker et absents"):
                 b = sports.percents(e["book"]) if e.get("book") else None
                 st.html(row("Selon le bookmaker", f"{home} {b[0]} %, {away} {b[1]} %" if b else ND)
@@ -335,12 +337,12 @@ with hockey:
         section("Résultats, " + label(day).lower())
         st.html("".join(row(f"{NHL[e['home']]} – {NHL[e['away']]}", sports.result(e)) for e in games))
     if nhl:
-        small("Chance de gagner si le match ne va pas aux tirs au but. Le modèle ne connaît ni les absents ni le gardien titulaire : "
+        small("Le chiffre est la chance, en %, de l'équipe en gras, si le match ne va pas aux tirs au but. Le modèle ne connaît ni les absents ni le gardien titulaire : "
               "regarde-les avant de te faire un avis. Il se trompe environ quatre fois sur dix. Ce n'est pas un conseil de pari.")
         small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
               "Dernier calcul : " + instant(nhl["updated"]) + ".")
 with record:
-    st.html('<h2 class="j-h2" style="border:0;margin:0">Foot, cette saison en direct</h2>')
+    st.html('<h2 class="j-h2" style="margin:0">Foot, cette saison en direct</h2>')
     live = perf.live(ledger)
     if not live["n"]:
         st.html("<div>Aucun match analysé n'est encore terminé. Chaque analyse est enregistrée avant "

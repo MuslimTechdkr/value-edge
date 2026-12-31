@@ -2,34 +2,29 @@
 enableStaticServing = true
 
 [theme]
-base = "light"
-primaryColor = "#A50F22"
-backgroundColor = "#F8C9C4"
-secondaryBackgroundColor = "#F2B5AF"
-textColor = "#1A1213"
-linkColor = "#1A1213"
-borderColor = "#1A1213"
+base = "dark"
+primaryColor = "#FFE05C"
+backgroundColor = "#0B4A2C"
+secondaryBackgroundColor = "#0F5B37"
+textColor = "#FFFFFF"
+linkColor = "#FFFFFF"
+borderColor = "#4B8465"
 baseRadius = "none"
-font = "Franklin, Arial, sans-serif"
+font = "Overpass, Arial, sans-serif"
 
 [[theme.fontFaces]]
-family = "Franklin"
-url = "app/static/franklin-400.woff2"
+family = "Overpass"
+url = "app/static/overpass-400.woff2"
 weight = 400
 
 [[theme.fontFaces]]
-family = "Franklin"
-url = "app/static/franklin-700.woff2"
+family = "Overpass"
+url = "app/static/overpass-700.woff2"
 weight = 700
 
 [[theme.fontFaces]]
-family = "Saira"
-url = "app/static/saira-700.woff2"
-weight = 700
-
-[[theme.fontFaces]]
-family = "Saira"
-url = "app/static/saira-800.woff2"
+family = "Overpass"
+url = "app/static/overpass-800.woff2"
 weight = 800
 
 [browser]
