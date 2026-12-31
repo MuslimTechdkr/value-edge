@@ -1,15 +1,19 @@
 # Value Edge
 
-Calendrier de football privé en français, pour iPhone. Projet de MuslimTechdkr. Heure de Dakar. Cette version ne calcule aucune probabilité et ne recommande aucun pari.
+Calendrier de football en français, pour iPhone et à usage personnel. Le dépôt de code est public. Projet de MuslimTechdkr. Heure de Dakar. Cette version ne calcule aucune probabilité et ne recommande aucun pari.
+
+## Données et dépôt public
+
+Le workflow actuel écrit `data/latest.json` dans la branche principale et affiche des rencontres dans le résumé Actions : ces informations sont publiques. Les conditions de football-data.org ne donnent pas d’autorisation explicite pour redistribuer un fichier de données téléchargeable. Avant toute collecte réelle, obtenir cette autorisation ou déplacer les données et les résumés détaillés vers un stockage réellement privé ; ne pas déclencher manuellement la collecte entre-temps. La planification existante est inchangée par cette correction documentaire. Une application privée ne rend pas un dépôt GitHub public confidentiel.
 
 ## Utilisation depuis Safari
 
 1. Ouvrir [Tests et calendrier](https://github.com/MuslimTechdkr/value-edge/actions/workflows/calendar.yml) puis toucher **Run workflow**.
-2. Conserver **main**. Laisser la case **Vérifier la clé et actualiser les matchs** cochée pour le test réel. La décocher pour tester les écrans sans appel API. Confirmer par **Run workflow**.
-3. Ouvrir l’exécution et lire **Summary**. Le tableau indique la couverture par championnat. Une collecte exploitable produit le fichier privé `data/latest.json`. L’ancien fichier est conservé en cas d’échec d’authentification. Les archives restent visibles avec leur date. Une ligue indisponible ne compte pas comme une ligue sans match. Les cinq prochains horaires proviennent uniquement des lots à jour, sans report, ni horaire incertain.
+2. Conserver **main**. Après clarification des droits de publication ou mise en place du stockage privé, laisser la case **Vérifier la clé et actualiser les matchs** cochée pour le test réel. La décocher pour tester les écrans sans appel API. Confirmer par **Run workflow**.
+3. Ouvrir l’exécution et lire **Summary**. Le tableau indique la couverture par championnat. Une collecte exploitable produit le fichier `data/latest.json` (public s’il est enregistré dans ce dépôt). L’ancien fichier est conservé en cas d’échec d’authentification. Les archives restent visibles avec leur date. Une ligue indisponible ne compte pas comme une ligue sans match. Les cinq prochains horaires proviennent uniquement des lots à jour, sans report, ni horaire incertain.
 4. En cas de 401 ou 403, vérifier le secret de dépôt `FOOTBALL_DATA_API_KEY` dans **Settings → Secrets and variables → Actions**. Ne jamais copier la clé dans le code, une capture, un formulaire de lancement ou une discussion. En cas de 429, attendre la réouverture des quotas.
 
-Sur la branche principale, la tâche planifiée se lance toutes les 2 heures à Dakar (UTC), à la minute 07 des heures paires. GitHub peut en retarder le démarrage. Le bouton manuel reste disponible. Lors de la revue d’une pull request, les tests s’exécutent en lecture seule, sans secret fournisseur ni publication. Tant que la proposition n’est pas fusionnée, le calendrier automatique est inactif. Le déploiement de l’application privée est réservé à l’étape 4, après validation. Utiliser Python 3.12, app.py et requirements.txt. Aucune clé n’est nécessaire à Streamlit.
+Sur la branche principale, la tâche planifiée se lance toutes les 2 heures à Dakar (UTC), à la minute 07 des heures paires. GitHub peut en retarder le démarrage. Le bouton manuel reste disponible. Lors de la revue d’une pull request, les tests s’exécutent en lecture seule, sans secret fournisseur ni publication. La collecte planifiée utilise la version déjà fusionnée sur main, indépendamment des propositions de modification ouvertes. Le déploiement de l’application privée est réservé à l’étape 4, après validation. Utiliser Python 3.12, app.py et requirements.txt. Aucune clé n’est nécessaire à Streamlit.
 
 ## Contenu
 
@@ -26,6 +30,6 @@ Football data provided by the Football-Data.org API
 
 [Offre](https://www.football-data.org/pricing) · [Conditions](https://www.football-data.org/client/register) · [Fédération turque](https://www.tff.org/)
 
-Les résultats et horaires peuvent être retardés. Usage personnel, sans logos ni redistribution des fichiers. À la résiliation du service, retirer les données couvertes. Les tests historiques, l’évaluation et la page Performance attendent l’étape 3. Voir [la consigne de vérification pour Codex](CODEX.md).
+Les résultats et horaires peuvent être retardés. Usage personnel, sans logos. La redistribution publique du fichier de données n’est pas explicitement autorisée par les conditions ; voir l’avertissement ci-dessus. À la résiliation du service, retirer les données couvertes. Les tests historiques, l’évaluation et la page Performance attendent l’étape 3. Voir [la consigne de vérification pour Codex](CODEX.md).
 
 18+ · Les paris présentent un risque de perte. Aucun résultat n’est garanti.
