@@ -1,0 +1,8 @@
+{
+  "rule": "exclude_definitively_abandoned_and_administratively_confirmed_without_full_replay",
+  "records": [
+    {"league":"FL1","season":"2024-25","date":"2025-03-16","home":"Montpellier HSC","away":"AS Saint-Étienne","status":"proposed_validation_exclusion","reason":"interruption définitive, score entériné sans reprise","source":"https://www.lfp.fr/article/commission-de-discipline-les-decisions-du-2-avril-2025"},
+    {"league":"FL1","season":"2025-26","date":"2026-05-17","home":"FC Nantes","away":"Toulouse FC","status":"future_final_exclusion_requested_by_owner","reason":"interruption définitive, score entériné sans reprise","source":"https://www.lfp.fr/article/commission-de-discipline-les-decisions-du-27-mai-2026"}
+  ],
+  "final_exam_implemented": false
+}
