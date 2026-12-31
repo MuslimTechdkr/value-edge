@@ -1,5 +1,11 @@
 name: Value Edge - Tests et calendrier
 on:
+  # Toutes les 6 h : 00 h 07, 06 h 07, 12 h 07 et 18 h 07. UTC = Africa/Dakar.
+  # Éviter la minute 00, souvent chargée.
+  schedule:
+    - cron: '7 */6 * * *'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       actualiser:
@@ -10,11 +16,27 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: value-edge-calendar
+  group: value-edge-calendar-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  revue:
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -r requirements.txt
+      - name: Tester la proposition sans secret ni écriture
+        run: python -m unittest discover -s tests -v
   controles:
-    if: github.ref == 'refs/heads/main' && github.repository == 'MuslimTechdkr/value-edge'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'MuslimTechdkr/value-edge'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -31,16 +53,16 @@ jobs:
       - name: Vérifier le calendrier et les écrans
         run: python -m unittest discover -s tests -v
       - name: Lire les données football-data.org
-        if: inputs.actualiser
+        if: github.event_name == 'schedule' || inputs.actualiser
         id: collecte
         env:
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: python -I collect.py
       - name: Vérifier le lot reçu et les écrans
-        if: inputs.actualiser
+        if: github.event_name == 'schedule' || inputs.actualiser
         run: python -m unittest discover -s tests -v
       - name: Enregistrer uniquement le calendrier privé
-        if: inputs.actualiser
+        if: github.event_name == 'schedule' || inputs.actualiser
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,6 +74,9 @@ jobs:
             gh auth setup-git
             git push origin HEAD:main
           fi
+      - name: Résumer les rencontres enregistrées
+        if: github.event_name == 'schedule' || inputs.actualiser
+        run: python -I collect.py --summary
       - name: Signaler un lot partiel
         if: steps.collecte.outputs.partial == 'true'
         run: |

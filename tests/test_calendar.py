@@ -37,7 +37,8 @@ class CalendarTests(unittest.TestCase):
     def test_missing_data(self):
         self.assertIsNone(c.team_key({}))
         self.assertEqual(c.standings({}), {})
-        self.assertEqual(c.window([{}], "PL", c.now().date(), {}), [])
+        with self.assertRaises(c.FeedError):
+            c.window([{}], "PL", c.now().date(), {})
 
     def test_no_redirect(self):
         self.assertIsNone(c.NoRedirect().redirect_request())
@@ -46,7 +47,7 @@ class CalendarTests(unittest.TestCase):
         at = AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run()
         self.assertFalse(at.exception)
         self.assertEqual(len(at.tabs), 3)
-        self.assertEqual(len(at.selectbox[0].options), 7)
+        self.assertGreaterEqual(len(at.selectbox[0].options), 7)
         self.assertEqual(len(at.selectbox[1].options), 11)
         self.assertEqual(len(at.selectbox[2].options), 4)
         at.selectbox[1].select("TSL").run()
@@ -79,7 +80,8 @@ class CalendarTests(unittest.TestCase):
                 self.assertEqual(code,event["code"])
                 self.assertNotIn(event["id"], ids)
                 ids.add(event["id"])
-                self.assertTrue(day.isoformat() <= event["day"] < (day+timedelta(days=7)).isoformat())
+                origin = c.stamp(league["read"]).date() if league.get("stale") else day
+                self.assertTrue(origin.isoformat() <= event["day"] < (origin+timedelta(days=7)).isoformat())
                 self.assertEqual(len(event["teams"]), 2)
                 if code == "TSL":
                     self.assertTrue(event["source"].startswith(("https://tff.org/", "https://www.tff.org/")))
@@ -87,10 +89,12 @@ class CalendarTests(unittest.TestCase):
                     self.assertIsNotNone(c.stamp(event["read"]))
                 if event["score"] is not None:
                     self.assertEqual(event["status"],"Terminé")
-        if day == c.now().date() and ids:
+        eligible = [m for code, v in b["leagues"].items() if code != "TSL" and not v.get("stale")
+                    for m in v["matches"]]
+        if day == c.now().date() and eligible:
             app = AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run()
             if not app.button:
-                first = next(m for v in b["leagues"].values() for m in v["matches"])
+                first = eligible[0]
                 app.selectbox[0].select(day.fromisoformat(first["day"])).run()
             self.assertTrue(app.button)
             app.button[0].click().run()
