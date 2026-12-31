@@ -40,3 +40,40 @@ jobs:
         run: |
           echo "::error::Couverture partielle. Consulter le résumé de cette exécution."
           exit 1
+  nba:
+    # Essai privé du modèle NBA : prévisions enregistrées avant match, rien sur le site.
+    needs: collecte
+    if: ${{ !cancelled() && github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.VALUE_EDGE_COLLECTION_ENABLED == 'true' }}
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Vérifier si un relevé NBA est utile
+        id: nba
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E nba_live.py verifier
+      - name: Relever les matchs NBA
+        if: steps.nba.outputs.due == 'true'
+        env:
+          BALLDONTLIE_API_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E nba_data.py
+      - name: Relever les joueurs et les blessés
+        if: steps.nba.outputs.due == 'true'
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: |
+          python -m pip install --quiet pyarrow==21.0.0
+          python -E nba_players.py
+      - name: Enregistrer les prévisions avant match
+        if: steps.nba.outputs.due == 'true'
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E nba_live.py

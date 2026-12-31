@@ -13,7 +13,7 @@ MEMORY = .1        # poids du dernier match dans l'apport d'un joueur
 START = .6         # apport prudent d'un joueur découvert
 BENCH = .35        # apport par minute d'un remplaçant ordinaire
 REGULAR = 20       # minutes habituelles pour compter comme titulaire régulier
-MISSING = 5        # points de note perdus par unité d'apport manquant
+MISSING = 4        # points de note perdus par unité d'apport manquant
 WEIGHTS = {"O": .95, "S": 1., "D": .55}  # forfait, suspendu, incertain : fréquences du premier mois 2026-27
 BUBBLE = (date(2020, 7, 1), date(2020, 10, 31))  # terrain neutre, Orlando
 
