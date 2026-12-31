@@ -42,7 +42,8 @@ def nhl_goalies_path(season):
 
 
 NHL_REPORT = "history/nhl/report.json"
-NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT}
+NHL_CLAIM, NHL_EXAM = "history/nhl/exam-claim.json", "history/nhl/exam-report.json"
+NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT, NHL_CLAIM, NHL_EXAM}
 
 
 XG_LEAGUES = {"PL": ("England", "Premier League"), "FL1": ("France", "Ligue 1"), "PD": ("Spain", "La Liga"),
