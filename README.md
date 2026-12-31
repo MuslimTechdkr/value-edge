@@ -44,7 +44,8 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 - `predict.py` s'exécute après chaque collecte. Il rejoue le modèle P0 figé (`model3b.py`, empreinte contrôlée) sur 2018/19 à aujourd'hui et enregistre les chances 1/N/2 des matchs des sept prochains jours dans le dépôt privé, fichier `history/predictions/2026-27.json`.
 - Seules les ligues ayant réussi l'examen final 2025/26 sont analysées : Premier League et Ligue 1.
 - Une analyse peut être mise à jour jusqu'à cinq minutes avant le coup d'envoi, avec les résultats des jours précédents. Ensuite elle est figée. Une analyse manquée n'est jamais ajoutée après coup. Un match reporté n'est pas compté.
-- `performance.py` compare chaque analyse au résultat, réussites et échecs. Aucune comparaison avec les cotes, aucun combiné, aucun conseil de mise.
+- `performance.py` compare chaque analyse au résultat, réussites et échecs. Aucune comparaison avec les cotes, aucun conseil de mise.
+- `combos.py` construit le combiné du jour et le cascadeur avec les favoris du modèle, les fige avant leur premier match et les compte dans le bilan. Ajoutés le 31/12/2026 à la demande du propriétaire.
 - Le modèle est à ne pas modifier : tout changement exigerait un nouvel examen sur une saison jamais utilisée.
 
 ### Lot 3A (proposition)

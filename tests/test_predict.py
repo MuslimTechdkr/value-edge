@@ -148,7 +148,7 @@ class RulesTests(unittest.TestCase):
 
     def run_leagues(self, broken=()):
         kept = {"id": "fd:5", "code": "SA", "day": "2027-01-02", "kickoff": "2027-01-02T12:00:00+00:00", "state": "avant",
-                "computed": "2026-12-30T00:00:00+00:00", "result": None}
+                "computed": "2026-12-30T00:00:00+00:00", "result": None, "probs": [.5, .3, .2], "home": "A", "away": "B"}
         store = Mock()
         store.read.side_effect = lambda path: {
             p.f.REPORT: ({"model": "P0", "model_sha256": p.f.MODEL_SHA,
