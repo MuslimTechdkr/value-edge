@@ -1,0 +1,26 @@
+name: Value Edge - Saisons passées des autres ligues
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: value-edge-private-collection
+  cancel-in-progress: false
+jobs:
+  releve:
+    if: github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Relever les saisons passées dans le dépôt privé
+        env:
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E probe_leagues.py

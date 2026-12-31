@@ -4,7 +4,10 @@ import os
 import sys
 from collect import Client, FeedError, now
 from history3a import HistoryStore, PROBE
-from season_store import CODES, PRIOR, season_path, snapshot, ensure_no_loss, SeasonError
+from season_store import PRIOR, season_path, snapshot, ensure_no_loss, SeasonError
+
+
+CODES = {"PL": 20, "FL1": 18}
 
 
 def run(store, client, key):

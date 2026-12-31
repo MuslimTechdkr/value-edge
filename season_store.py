@@ -1,7 +1,12 @@
 """Contrôle des saisons football-data.org, sans réseau ni stockage public."""
 from datetime import date, datetime, timedelta
 
-CODES = {"PL": 20, "FL1": 18}
+CODES = {"PL": 20, "FL1": 18, "PD": 20, "SA": 20, "BL1": 18, "PPL": 18, "DED": 18, "ELC": 24}
+# Saisons antérieures relevées une fois, à la demande. PL et FL1 2025/26 n'y figurent
+# pas : leurs fichiers sont figés par l'examen final et ne doivent plus être réécrits.
+BACKFILL = [(c, "2025-26") for c in ("PD", "SA", "BL1", "PPL", "DED", "ELC")] + [("SA", "2024-25")] \
+    + [("BSA", y) for y in ("2026", "2025", "2024", "2023")]
+OTHER_CLUBS = {"BSA": 20}  # relevé passé seulement, pas de saison en cours
 SOURCE = "football-data.org"
 CURRENT = "2026-27"
 PRIOR = "2025-26"
@@ -12,8 +17,12 @@ class SeasonError(Exception):
     """Messages fixes uniquement."""
 
 
+def clubs(code):
+    return CODES[code] if code in CODES else OTHER_CLUBS[code]
+
+
 def season_path(code, season):
-    if code not in CODES or season not in (CURRENT, PRIOR):
+    if not (code in CODES and season in (CURRENT, PRIOR) or (code, season) in BACKFILL):
         raise SeasonError("Saison hors périmètre")
     return f"history/football-data.org/{season}/{code}.json"
 
@@ -29,13 +38,17 @@ def snapshot(code, season, payload, at):
     """Ne conserve que les résultats FINISHED passés, avec identifiants et provenance."""
     season_path(code, season)
     y = int(season[:4])
+    # Saison européenne à cheval sur deux années, ou saison civile (Brésil).
+    first, last = ((date(y, 7, 1), date(y+1, 8, 31)) if "-" in season else (date(y, 1, 1), date(y+1, 3, 31)))
     teams, results, pairs, ids = {}, [], set(), set()
     try:
         for raw in payload["matches"]:
+            if raw.get("stage", "REGULAR_SEASON") != "REGULAR_SEASON":
+                continue  # barrages et phases finales : hors championnat
             if raw["competition"]["code"] != code or int(raw["season"]["startDate"][:4]) != y:
                 raise ValueError
             dt = parse_time(raw["utcDate"])
-            if not date(y, 7, 1) <= dt.date() <= date(y+1, 8, 31):
+            if not first <= dt.date() <= last:
                 raise ValueError
             mid = raw["id"]
             if type(mid) is not int or mid <= 0 or mid in ids:
@@ -63,14 +76,14 @@ def snapshot(code, season, payload, at):
                 raise ValueError
             results.append({"id": "fd:"+str(mid), "teams": sides, "kickoff": dt.isoformat(),
                             "score": score, "source": SOURCE, "updated": raw.get("lastUpdated")})
-        n = CODES[code]
+        n = clubs(code)
         if len(teams) != n or len(pairs) != n*(n-1):
             raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError, IndexError):
         raise SeasonError("Saison incomplète ou incohérente") from None
     return {"source": SOURCE, "season": season, "league": code, "retrieved_at": at.isoformat(),
             "endpoint": f"https://api.football-data.org/v4/competitions/{code}/matches"
-                        + ("?season=2025" if season == PRIOR else ""),
+                        + ("" if season == CURRENT else f"?season={y}"),
             "teams": teams, "scheduled_count": len(pairs), "results": results}
 
 

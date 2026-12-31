@@ -6,13 +6,16 @@ import re
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from season_store import BACKFILL, CODES, CURRENT, PRIOR, season_path
+
 REPOSITORY = "MuslimTechdkr/value-edge-data"
 BASE = "https://api.github.com/repos/" + REPOSITORY
 LATEST_PATH = "data/latest.json"
 TURKEY_PATH = "data/turkey_confirmed.json"
 PREDICTIONS_PATH = "history/predictions/2026-27.json"
 MAX_BYTES = 750000
-SEASON_PATHS = {f"history/football-data.org/{s}/{c}.json" for s in ("2025-26", "2026-27") for c in ("PL", "FL1")}
+PROBE_PATH = "history/football-data.org/probe-leagues.json"
+SEASON_PATHS = {season_path(c, s) for c in CODES for s in (CURRENT, PRIOR)} | {season_path(c, s) for c, s in BACKFILL} | {PROBE_PATH}
 
 
 class StorageError(Exception):
