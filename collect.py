@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 from private_store import PrivateStore, StorageError
-from season_store import CURRENT, CODES, SeasonError, season_path, snapshot, ensure_no_loss, season_status
+from season_store import BACKFILL, CURRENT, CODES, SeasonError, season_path, snapshot, ensure_no_loss, season_status
 
 ROOT = Path(__file__).resolve().parent
 DAKAR = ZoneInfo("Africa/Dakar")
@@ -61,7 +61,7 @@ class Client:
         if suffix != "" and suffix not in {
             f"/{c}/{resource}" for c in LEAGUES if c != "TSL"
             for resource in ("matches", "standings")
-        } | {f"/{c}/matches?season=2025" for c in CODES}:
+        } | {f"/{c}/matches?season=2025" for c in CODES} | {f"/{c}/matches?season={s[:4]}" for c, s in BACKFILL}:
             raise FeedError("Ressource non autorisée")
         url = "https://api.football-data.org/v4/competitions" + suffix
         for attempt in range(3):
