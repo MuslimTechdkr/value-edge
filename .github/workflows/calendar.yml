@@ -3,7 +3,7 @@ on:
   schedule:
     # Six essais par heure : GitHub retarde ou saute la plupart des départs planifiés.
     # Un essai inutile s'arrête aussitôt, sans appel au fournisseur ni écriture.
-    # REUSE (collect.py) limite les relevés réels à un toutes les 2 heures environ.
+    # REUSE (collect.py) limite les relevés réels à un par heure environ.
     - cron: '7,17,27,37,47,57 * * * *'
   workflow_dispatch:
 permissions:
