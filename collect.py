@@ -1,4 +1,4 @@
-"""Calendrier privé. Exécution toutes les deux heures ou à la demande dans GitHub Actions uniquement."""
+"""Calendrier à usage personnel, dépôt public. Exécution toutes les deux heures ou à la demande dans GitHub Actions uniquement."""
 import csv
 import json
 import os
@@ -186,7 +186,7 @@ def visible_turkey(events, at):
 
 def turkey(day):
     # Aucune heure déduite d'un fichier incomplet. Seules des affiches validées
-    # dans le dépôt privé, avec provenance officielle, peuvent être incluses.
+    # dans le fichier de confirmations, avec provenance officielle, peuvent être incluses.
     path = ROOT / "data/turkey_confirmed.json"
     result = {"state": EMPTY_TR, "matches": [], "read": None}
     if not path.exists():

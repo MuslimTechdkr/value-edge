@@ -61,7 +61,9 @@ jobs:
       - name: Vérifier le lot reçu et les écrans
         if: github.event_name == 'schedule' || inputs.actualiser
         run: python -m unittest discover -s tests -v
-      - name: Enregistrer uniquement le calendrier privé
+      # Le fichier commité et les résumés Actions sont publics. Autorisation de
+      # redistribution à clarifier avant la collecte réelle (voir README).
+      - name: Enregistrer le calendrier sur main (dépôt public)
         if: github.event_name == 'schedule' || inputs.actualiser
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,7 +76,7 @@ jobs:
             gh auth setup-git
             git push origin HEAD:main
           fi
-      - name: Résumer les rencontres enregistrées
+      - name: Résumer les rencontres enregistrées (résumé public)
         if: github.event_name == 'schedule' || inputs.actualiser
         run: python -I collect.py --summary
       - name: Signaler un lot partiel
