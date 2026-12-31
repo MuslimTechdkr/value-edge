@@ -250,6 +250,7 @@ with record:
             st.html(lines)
     small("Premier chiffre : bons résultats du modèle. Second : sans modèle, en choisissant toujours l'issue la plus fréquente. "
           "Examen passé une seule fois par championnat, sur une saison jamais utilisée pour régler le modèle. "
+          "Il a été passé par la première version. Depuis, le modèle utilise aussi les buts attendus : sur 2025-26, ses pourcentages sont un peu plus justes, sans trouver plus de vainqueurs. "
           "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers : la comparaison n'a pas été faite.")
 with leagues:
     lines = ""
@@ -272,10 +273,11 @@ with method:
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.markdown("**Comment lire une analyse**")
-    st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
+    st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur, et de la qualité des occasions (buts attendus, ou xG) pour les matchs de plus de 30 jours. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
     st.write("Les autres championnats ont raté l’examen ou manquent de données : seul leur calendrier est affiché. Aucun combiné ni conseil de mise n’est proposé.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
 if batch:
     small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")
-st.markdown("[Football data provided by the Football-Data.org API](https://www.football-data.org/)")
+st.markdown("[Football data provided by the Football-Data.org API](https://www.football-data.org/). "
+            "Buts attendus : [XG Mind](https://xgmind.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptés.")

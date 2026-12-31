@@ -45,6 +45,18 @@ NHL_REPORT = "history/nhl/report.json"
 NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT}
 
 
+XG_LEAGUES = {"PL": ("England", "Premier League"), "FL1": ("France", "Ligue 1"), "PD": ("Spain", "La Liga"),
+              "SA": ("Italy", "Serie A"), "BL1": ("Germany", "Bundesliga"), "PPL": ("Portugal", "Primeira Liga"),
+              "DED": ("Netherlands", "Eredivisie")}
+
+
+def xg_path(code):
+    return f"history/xg/{code}.json"
+
+
+XG_PATHS = {xg_path(c) for c in XG_LEAGUES}
+
+
 class StorageError(Exception):
     """Messages fixes, sans contenu de réponse ni identifiant."""
 
@@ -93,7 +105,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS | XG_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -145,6 +157,16 @@ class PrivateStore:
         if path not in NHL_PATHS:
             raise StorageError("Fichier NHL non autorisé")
         self._write(path, batch, previous_sha, "Relevé NHL privé")
+
+    def read_xg(self, path):
+        if path not in XG_PATHS:
+            raise StorageError("Fichier xG non autorisé")
+        return self._read(path)
+
+    def write_xg(self, path, batch, previous_sha):
+        if path not in XG_PATHS:
+            raise StorageError("Fichier xG non autorisé")
+        self._write(path, batch, previous_sha, "Buts attendus privés")
 
     def write_latest(self, batch, previous_sha):
         self._write(LATEST_PATH, batch, previous_sha, "Actualiser le calendrier privé")
