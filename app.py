@@ -289,7 +289,7 @@ with leagues:
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. Seules les dates confirmées sont affichées en Süper Lig.")
 with method:
     st.markdown("**Comment lire le calendrier**")
-    st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les 2 heures (heures paires, à Dakar). Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
+    st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les 2 heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.markdown("**Comment lire une analyse**")
     st.write("Pour la Premier League et la Ligue 1, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")

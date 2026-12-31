@@ -243,9 +243,9 @@ def validate_snapshot(batch):
         raise FeedError("Lot privé invalide, ancien relevé conservé") from None
 
 
-# Inférieur aux 2 h entre deux lancements : un lancement retardé par GitHub
-# ne doit pas faire sauter la mise à jour suivante.
-REUSE = timedelta(minutes=30)
+# Un essai par heure, un relevé réel toutes les 2 h environ : un départ sauté
+# par GitHub est rattrapé à l'essai suivant sans multiplier les appels.
+REUSE = timedelta(minutes=90)
 
 
 def fresh(entry, at):
