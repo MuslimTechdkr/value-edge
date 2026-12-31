@@ -1,0 +1,32 @@
+name: Value Edge - Examen final privé 2025-26
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Saisir LANCER EXAMEN FINAL 2025/26 après accord'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: value-edge-private-collection
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.VALUE_EDGE_FINAL_EXAM_ENABLED == 'true' && inputs.confirmation == 'LANCER EXAMEN FINAL 2025/26'
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Examen unique
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+          EXAM_AUTHORIZATION: ${{ inputs.confirmation }}
+          EXAM_ENABLED: ${{ vars.VALUE_EDGE_FINAL_EXAM_ENABLED }}
+        run: python -E final_exam.py
