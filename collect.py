@@ -358,6 +358,14 @@ PUBLIC_STATES = {"Calendrier reçu", "Intersaison", "Indisponible", EMPTY_TR,
                  "Confirmations partielles"}
 
 
+def freshness_advisory(warning):
+    return warning in {f"{code} · historique privé · saison trop ancienne" for code in CODES}
+
+
+def blocking_warnings(warnings):
+    return [warning for warning in warnings if not freshness_advisory(warning)]
+
+
 def report(batch, at):
     # Liste fermée : jamais de noms, dates de rencontres, scores, comptages ou messages libres.
     summary = ["## Value Edge · État de la collecte", "", "| Championnat | État |",
@@ -371,6 +379,9 @@ def report(batch, at):
         if entry.get("rank_error"):
             state += " · classement indisponible"
         warnings = [w for w in batch["warnings"] if isinstance(w, str) and w.startswith(code + " ·")]
+        if any(freshness_advisory(w) for w in warnings):
+            state += " · avertissement : historique trop ancien"
+        warnings = blocking_warnings(warnings)
         if warnings:
             # Les catégories sont constantes : même un message hostile ne peut fuir.
             for marker, reason in (("(401)", "authentification refusée (401)"),
@@ -386,7 +397,9 @@ def report(batch, at):
             else:
                 state += " · erreur de collecte"
         summary.append(f"|{name}|{state}|")
-    summary += ["", "Couverture partielle." if batch["warnings"] else "Aucune erreur signalée."]
+    summary += ["", "Couverture partielle." if blocking_warnings(batch["warnings"]) else "Aucune erreur signalée."]
+    if any(freshness_advisory(w) for w in batch["warnings"]):
+        summary.append("Avertissement de fraîcheur : non bloquant (trêves et intersaison incluses).")
     return "\n".join(summary)
 
 
@@ -421,7 +434,7 @@ def main():
     else:
         print(text)
     print("Calendrier privé enregistré.")
-    if batch["warnings"] and os.getenv("GITHUB_OUTPUT"):
+    if blocking_warnings(batch["warnings"]) and os.getenv("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             print("partial=true", file=f)
 
@@ -434,4 +447,5 @@ if __name__ == "__main__":
         sys.exit(str(exc))
     except Exception:
         sys.exit("Format ou connexion inattendu. Aucune donnée sensible journalisée.")
+
 
