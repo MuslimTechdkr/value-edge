@@ -56,3 +56,41 @@ Le job est manuel, limité à main et à l'environnement collecte-privee ; aucun
 secret pour les contrôles de PR. Aucun changement au calendrier toutes les 2 h.
 Les archives originales (enveloppe JSON avec empreintes) et le rapport restent
 dans value-edge-data. Aucun artefact Actions ni cache public de données.
+
+
+## Correctif 3A — résultats actuels et identités
+
+La collecte en cours réutilise le même payload de saison intégrale de
+football-data.org, avant filtrage des sept prochains jours, pour PL et FL1.
+Chaque fichier privé history/football-data.org/2026-27/{code}.json contient les
+résultats FINISHED passés avec identifiants, horodatage, source et effectif du
+calendrier. Les résultats antérieurs ne sont pas effacés si une nouvelle réponse
+est incomplète ; un échec est signalé comme partiel. Aucun appel fournisseur en
+plus. Les données de l'autre source ne sont pas copiées dans ces fichiers.
+Plus de 14 jours depuis le dernier résultat connu (ou absence de résultat) :
+alerte de fraîcheur conservatrice, y compris pendant une trêve. Aucun score
+de confiance. Les nouvelles archives sont limitées à 2026/27.
+
+Le contrôle manuel facultatif « Vérifier gratuitement 2025/26 (2 appels
+maximum) » utilise /competitions/{code}/matches?season=2025, une fois par ligue,
+sans relance automatique. L'accès n'est pas garanti par le forfait gratuit.
+Le rapport privé history/football-data.org/2025-26/probe.json différencie
+403, 401, 429, réponse incomplète et autres échecs. Les résultats éventuels
+sont enregistrés séparément sous history/football-data.org/2025-26/{code}.json,
+jamais fusionnés avec OpenFootball. Même une saison complète de la seconde
+source ne valide pas la première ou l'examen final : rapprochement explicite
+et contrôle des résultats en commun requis lors d'une étape autorisée.
+Le job ne s'exécute qu'après fusion sur main, avec les secrets existants.
+
+La table privée history/club_registry.json contient un identifiant interne
+par groupe proposé : 32 PL, 31 FL1, dont 19 paires de noms exacts relevés
+dans des saisons différentes. Les paires restent en attente de validation ;
+un identifiant interne ne constitue pas une preuve d'identité. Les références
+aux saisons sont enregistrées sous source_seasons. Aucun identifiant fournisseur
+n'est confirmé par approximation. Les candidats sont distincts des confirmations.
+La confirmation manuelle documentée dans team_aliases.json ne requiert plus
+de présence dans le calendrier actuel : une équipe reléguée peut être confirmée
+avec les preuves vérifiées par le propriétaire. Les équipes vues dans les
+saisons football-data.org alimentent aussi les candidats. Le contrôle rejette
+identifiants internes, noms, identifiants fournisseur en double et deux alias
+du même club présents dans une même saison. Le lot 3B reste bloqué.
