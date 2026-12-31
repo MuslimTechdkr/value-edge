@@ -30,6 +30,12 @@ jobs:
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E collect.py
+      - name: Mettre à jour les buts attendus (une fois par jour)
+        if: steps.collecte.outputs.skipped != 'true'
+        continue-on-error: true
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E xg_data.py
       - name: Calculer et enregistrer les analyses avant match
         if: steps.collecte.outputs.skipped != 'true'
         env:

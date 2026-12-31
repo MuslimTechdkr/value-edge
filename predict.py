@@ -1,8 +1,9 @@
-"""Analyses 1/N/2 du modèle P0 figé, enregistrées avant chaque match dans le dépôt privé.
+"""Analyses 1/N/2 du modèle P0 ajusté avec les xG, enregistrées avant chaque match dans le dépôt privé.
 
 Règles : ligues ayant réussi l'examen final uniquement ; résultats des jours précédents
 uniquement ; mise à jour possible jusqu'au coup d'envoi, puis plus aucune modification.
 Une analyse manquée n'est jamais ajoutée après coup.
+Le modèle P0 d'origine est toujours calculé à côté (`p0`), pour comparer.
 """
 import copy
 from datetime import date, datetime, timedelta, timezone
@@ -16,7 +17,9 @@ import sys
 import final_exam as f
 import leagues_exam as x
 import model3b as b
-from private_store import LATEST_PATH, PREDICTIONS_PATH, StorageError
+import xg_data
+import xg_model
+from private_store import LATEST_PATH, PREDICTIONS_PATH, StorageError, XG_LEAGUES, XG_PATHS, xg_path
 from season_store import CURRENT, season_path
 
 SEASON_START, SEASON_END = date(2026, 7, 1), date(2027, 7, 1)
@@ -24,8 +27,8 @@ MARGIN = timedelta(minutes=5)  # aucune écriture à l'approche du coup d'envoi
 MORE = tuple(x.OPEN)  # ligues du second examen dont la saison 2026/27 est suivie ; Brésil : saison terminée
 SEASON_FILES = {c: season_path(c, CURRENT) for c in (*f.COUNTS, *MORE)}
 READS = f.READ_PATHS | set(SEASON_FILES.values()) | {x.FILES[c] for c in MORE} | {
-    x.REPORT, LATEST_PATH, PREDICTIONS_PATH}
-LOCKED = ("day", "kickoff", "home", "away", "probs", "ref", "goals", "computed", "results_until")
+    x.REPORT, LATEST_PATH, PREDICTIONS_PATH} | XG_PATHS
+LOCKED = ("day", "kickoff", "home", "away", "probs", "ref", "goals", "computed", "results_until", "model", "p0")
 
 
 class PredictionError(Exception):
@@ -86,9 +89,11 @@ def more_league(store, code, latest, matches, at):
     before = {k for m in history if m.season == x.SEASONS[code][-1] for k in (m.home, m.away)}
     need(len(clubs) == x.TEAMS[code] and len(before & set(clubs)) >= len(clubs) - 4, "Clubs non reconnus.")
     current = played(data, clubs, at)
-    update_matches(matches, code, latest["leagues"][code], data, history + current, clubs, at)
+    rows = history + current
+    xg = expected_goals(store, code, rows)
+    update_matches(matches, code, latest["leagues"][code], data, rows, clubs, at, xg)
     last = max((m.day for m in current), default=None)
-    return {"open": True, "results": len(current), "results_until": last.isoformat() if last else None}
+    return {"open": True, "xg": xg is not None, "results": len(current), "results_until": last.isoformat() if last else None}
 
 
 def club_ids(code, data, manifest, registry):
@@ -115,9 +120,21 @@ def played(data, clubs, at):
     return rows
 
 
-def state_after(rows):
+def expected_goals(store, code, rows):
+    """xG reliés à nos matchs ; None si la source manque ou couvre mal la ligue : P0 seul est alors utilisé."""
+    if code not in XG_LEAGUES:
+        return None
+    try:
+        data, _ = store.read(xg_path(code))
+        linked = xg_model.link(rows, xg_data.read(data)) if data else {}
+    except (KeyError, TypeError, ValueError, StorageError):
+        return None
+    return linked if xg_model.coverage(rows, linked) >= .9 else None
+
+
+def state_after(rows, xg=None):
     """Même parcours que l'examen : toute une journée est prédite avant sa mise à jour."""
-    state = b.State()
+    state = b.State() if xg is None else xg_model.State(xg)
     for day, group in groupby(sorted(rows, key=lambda m: (m.day, m.home, m.away)), key=lambda m: m.day):
         ms = list(group)
         need(len({m.season for m in ms}) == 1, "Saisons concurrentes.")
@@ -152,7 +169,7 @@ def fixtures(entry, code, at):
     return found
 
 
-def update_matches(matches, code, entry, data, rows, clubs, at):
+def update_matches(matches, code, entry, data, rows, clubs, at, xg=None):
     """Applique les règles d'enregistrement ; `matches` est modifié sur place."""
     mine = {k: e for k, e in matches.items() if e["code"] == code}
     results = {r["id"]: r for r in data["results"]}
@@ -172,14 +189,18 @@ def update_matches(matches, code, entry, data, rows, clubs, at):
         if e["state"] == "avant" and instant(e["kickoff"]) > at + MARGIN and e["id"] not in todo:
             del matches[key]  # match déprogrammé avant d'avoir commencé
     today = at.date()
-    full = state_after(rows)
-    morning = state_after([m for m in rows if m.day < today])
+    before_today = [m for m in rows if m.day < today]
+    full, morning = state_after(rows), state_after(before_today)
+    if xg is not None:
+        full_xg, morning_xg = state_after(rows, xg), state_after(before_today, xg)
     for day, group in groupby(sorted(todo.values(), key=lambda x: (x[0], x[1]["id"])), key=lambda x: x[0].date()):
         group = list(group)
         pairs = [tuple(clubs[t["id"]] for t in m["teams"]) for _, m in group]
         source = morning if day == today else full
         used = [m.day for m in rows if m.day < day]
-        found = analyse(source, day, pairs)
+        found = plain = analyse(source, day, pairs)
+        if xg is not None:
+            found = analyse(morning_xg if day == today else full_xg, day, pairs)
         for (kick, m), pair in zip(group, pairs):
             old = matches.get(m["id"])
             if old and old["state"] != "avant":
@@ -193,6 +214,7 @@ def update_matches(matches, code, entry, data, rows, clubs, at):
             matches[m["id"]] = {
                 "id": m["id"], "code": code, "day": day.isoformat(), "kickoff": kick.isoformat(),
                 "home": m["teams"][0]["name"], "away": m["teams"][1]["name"], **value,
+                "model": "P0" if xg is None else xg_model.NAME, "p0": plain[pair]["probs"],
                 "first": old["first"] if old else stamp, "computed": stamp,
                 "results_until": max(used).isoformat() if used else None,
                 "state": "avant", "result": None}
@@ -204,7 +226,7 @@ def check_locked(before, after, at):
     for e in before.values():
         if instant(e["kickoff"]) <= at:
             new = kept.get((e["id"], e["day"]))
-            need(new is not None and all(new[k] == e[k] for k in LOCKED)
+            need(new is not None and all(new.get(k) == e.get(k) for k in LOCKED)
                  and (e["result"] is None or new["result"] == e["result"]),
                  "Analyse figée modifiée : écriture refusée.")
     for e in after.values():
@@ -251,9 +273,10 @@ def run(store, at):
              "Résultats de la saison absents.")
         clubs = club_ids(code, data, manifest, registry)
         current = played(data, clubs, at)
-        update_matches(ledger["matches"], code, latest["leagues"][code], data,
-                       history[code] + finals[code] + current, clubs, at)
-        leagues[code] = {"open": True, "results": len(current),
+        rows = history[code] + finals[code] + current
+        xg = expected_goals(store, code, rows)
+        update_matches(ledger["matches"], code, latest["leagues"][code], data, rows, clubs, at, xg)
+        leagues[code] = {"open": True, "xg": xg is not None, "results": len(current),
                          "results_until": max((m.day for m in current), default=None)}
         if leagues[code]["results_until"]:
             leagues[code]["results_until"] = leagues[code]["results_until"].isoformat()
