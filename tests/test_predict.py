@@ -148,7 +148,7 @@ class RulesTests(unittest.TestCase):
 
     def run_leagues(self, broken=()):
         kept = {"id": "fd:5", "code": "SA", "day": "2027-01-02", "kickoff": "2027-01-02T12:00:00+00:00", "state": "avant",
-                "computed": "2026-12-30T00:00:00+00:00", "result": None}
+                "computed": "2026-12-30T00:00:00+00:00", "result": None, "probs": [.5, .3, .2], "home": "A", "away": "B"}
         store = Mock()
         store.read.side_effect = lambda path: {
             p.f.REPORT: ({"model": "P0", "model_sha256": p.f.MODEL_SHA,
@@ -278,6 +278,22 @@ class DisplayTests(unittest.TestCase):
         self.assertNotIn("Club <A>", html)
         app.button[0].click().run()
         self.assertFalse(app.exception)
+
+    def test_combos_are_the_first_thing_shown(self):
+        day = c.now().date() + timedelta(days=2)
+        leg = {"id": "fd:1", "code": "PL", "kickoff": f"{day}T15:00:00+00:00", "home": "Club <A>", "away": "Club B", "pick": 0, "p": .7}
+        combo = {"legs": [leg, {**leg, "id": "fd:2", "home": "Club C", "pick": 2}], "p": .49, "start": leg["kickoff"],
+                 "computed": c.now().isoformat(), "state": "avant"}
+        old = (c.now().date() - timedelta(days=1)).isoformat()
+        app = self.page([self.item(c.now().replace(hour=23, minute=59))],
+                        {**ledger({}), "combos": {old: {"jour": {**combo, "p": .34}}, day.isoformat(): {"jour": combo, "cascadeur": {**combo, "p": .0076}}}})
+        self.assertFalse(app.exception)
+        html = self.text(app)
+        self.assertIn("49\u00a0%", html)
+        self.assertNotIn("34\u00a0%", html.split("Test sur")[0])
+        self.assertIn("Club &lt;A&gt;, Club B", html)
+        self.assertNotIn("Club <A>", html)
+        self.assertLess(html.index("Cascadeur"), html.index("Les matchs"))
 
     def test_new_token_is_used_immediately(self):
         seen = []

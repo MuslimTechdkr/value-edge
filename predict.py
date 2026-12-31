@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import sys
 
+import combos
 import final_exam as f
 import leagues_exam as x
 import model3b as b
@@ -296,6 +297,13 @@ def run(store, at):
     check_locked(before, ledger["matches"], at)
     ledger.update(model="P0", model_sha256=f.MODEL_SHA, updated=at.isoformat(), leagues=leagues,
                   exam={**exam_summary(report, history, finals), **{c: exam_line(r) for c, r in others.items()}})
+    kept = copy.deepcopy(ledger.get("combos", {}))
+    try:
+        combos.update(ledger, at)
+    except (KeyError, TypeError, ValueError):
+        # Un défaut des combinés ne bloque jamais les analyses.
+        ledger["combos"] = kept
+        trouble.append("combinés")
     store.write_ledger(ledger, sha)
     return trouble
 

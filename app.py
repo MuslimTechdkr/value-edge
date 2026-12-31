@@ -4,6 +4,7 @@ from html import escape
 import os
 from pathlib import Path
 import streamlit as st
+import combos
 import journal
 from private_store import read_for_app, read_predictions_for_app, StorageError
 import performance as perf
@@ -159,6 +160,35 @@ def tile(item):
         details(item, info)
 
 
+def show_combos(day):
+    """Les deux combinés, tout de suite lisibles : chance, cote juste et équipes choisies."""
+    found = ((ledger or {}).get("combos") or {}).get(day.isoformat(), {})
+    if not found:
+        return
+    section("Combinés, " + ("aujourd’hui" if day == TODAY else label(day).lower()))
+    cells = teams = details_ = ""
+    for kind, name in combos.KINDS.items():
+        c = found.get(kind)
+        if not c:
+            continue
+        state = {"gagne": ", gagné", "perdu": ", perdu", "annule": ", annulé"}.get(c["state"], "")
+        cells += (f'<div><span class="j-num">{combos.chance(c["p"])}</span><b>{txt(name)}{state}</b><br>'
+                  f'cote juste {combos.odds(c["p"])}</div>')
+        picks = []
+        for x in c["legs"]:
+            home, away = journal.short(x["home"]), journal.short(x["away"])
+            pick = (home, f"nul {home} – {away}", away)[x["pick"]]
+            picks.append(pick)
+            details_ += row(pick, f"{home} – {away}, {combos.chance(x['p'])}")
+        teams += f'<div class="j-row j-pick"><span><b>{txt(name)}</b></span><span>{txt(", ".join(picks))}</span></div>'
+        details_ += "" if kind == "cascadeur" else '<div class="j-gap"></div>'
+    st.html(f'<div class="j-two">{cells}</div>{teams}')
+    with st.expander("Voir les matchs des combinés"):
+        st.html(details_)
+    small("Cote calculée par le modèle. Un bookmaker paie moins, donc un combiné fait perdre à la longue. "
+          "Ce n'est pas un conseil de pari.")
+
+
 batch, issue = read_batch()
 ledger = read_analyses()
 coverage = batch["leagues"] if batch else {}
@@ -176,6 +206,11 @@ with agenda:
     ahead = perf.ahead(ledger, now())
     if ahead and perf.old(ledger, now()):
         st.warning("Analyses à actualiser. Dernier calcul le " + instant(ledger["updated"]) + ".")
+    # Les combinés du jour, ou à défaut du prochain jour de match, dès l'ouverture.
+    next_combos = min((date.fromisoformat(d) for d in ((ledger or {}).get("combos") or {}) if d >= TODAY.isoformat()), default=None)
+    if next_combos:
+        show_combos(next_combos)
+        section("Les matchs")
     dates = [TODAY + timedelta(days=n) for n in range(7)]
     older = {date.fromisoformat(m["day"]) for m in matches if date.fromisoformat(m["day"]) < TODAY}
     dates.extend(sorted(older, reverse=True))
@@ -210,13 +245,15 @@ with agenda:
                     tile(match)
             small("Le chiffre est la chance, en %, de l'équipe en gras. En rouge à partir de 50.")
         small(perf.WARNING)
+        if league == "ALL" and slot == "Toutes les heures" and selected != next_combos:
+            show_combos(selected)
     elif show or not ahead:
         names = [LEAGUES[c] for c in LEAGUES if perf.is_open(ledger, c)]
         st.html(f"""<div class="j-box"><b>Pas d'analyse fiable ce jour.</b>
             {txt("Championnats analysés : " + ", ".join(names) + ".") if names else ""}</div>""")
     others = [m for m in show if m not in analysed]
     if others:
-        section("Ailleurs, sans analyse" if analysed else "Les matchs")
+        section("Ailleurs, sans analyse" if analysed or next_combos else "Les matchs")
         with st.container(key="grille-autres"):
             for match in others:
                 tile(match)
@@ -239,6 +276,12 @@ with record:
         if live["n"] < 100:
             small("Moins de 100 matchs : trop peu pour juger le modèle.")
         st.html("".join(row(line, detail) for line, detail in live["last"]))
+    section("Combinés, en direct")
+    for kind, name in combos.KINDS.items():
+        won, total = combos.record(ledger, kind)
+        past_won, past = combos.PAST[kind]
+        st.html(row(name, f"{won} gagné{'s' if won > 1 else ''} sur {total}" if total else "aucun terminé")
+                + row(f"Test sur {combos.PAST['season']}", f"{past_won} gagnés sur {past}"))
     exam = perf.exam(ledger)
     if not exam:
         small("Résultats de l'examen non disponibles.")
@@ -275,7 +318,8 @@ with method:
     st.markdown("**Comment lire une analyse**")
     st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur, et de la qualité des occasions (buts attendus, ou xG) pour les matchs de plus de 30 jours. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
-    st.write("Les autres championnats ont raté l’examen ou manquent de données : seul leur calendrier est affiché. Aucun combiné ni conseil de mise n’est proposé.")
+    st.write("Les autres championnats ont raté l’examen ou manquent de données : seul leur calendrier est affiché. Aucun conseil de mise n’est proposé.")
+    st.write("Les deux combinés sont construits avec les favoris du modèle. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
 if batch:
     small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")

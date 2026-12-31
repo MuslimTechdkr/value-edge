@@ -16,4 +16,4 @@ Voir [HISTORY_3A.md](HISTORY_3A.md). Aucun modèle, examen final, score de confi
 
 ## Analyses en service (31/12/2026)
 
-L'examen final 2025/26 est passé et réussi (PL et FL1). `model3b.py` et `final_exam.py` sont figés : ne pas les modifier. `predict.py` et `performance.py` : voir la section Analyses de README.md. Aucun combiné, aucune note de confiance, aucun conseil de mise.
+L'examen final 2025/26 est passé et réussi (PL et FL1). `model3b.py` et `final_exam.py` sont figés : ne pas les modifier. `predict.py` et `performance.py` : voir la section Analyses de README.md. Combinés : voir `combos.py`, ajoutés à la demande du propriétaire avec leur chance réelle et leur bilan. Aucune note de confiance, aucun conseil de mise.
