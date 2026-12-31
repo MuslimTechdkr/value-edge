@@ -27,6 +27,10 @@ jobs:
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E collect.py
+      - name: Calculer et enregistrer les analyses avant match
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E predict.py
       - name: Signaler un lot partiel
         if: steps.collecte.outputs.partial == 'true'
         run: |

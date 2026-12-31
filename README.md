@@ -1,6 +1,6 @@
 # Value Edge
 
-Calendrier de football à usage personnel en français, pour iPhone. Heure de Dakar. Aucun modèle ni recommandation avant validation historique. Le dépôt de code `MuslimTechdkr/value-edge` est public ; les données de production sont exclusivement dans `MuslimTechdkr/value-edge-data`, privé.
+Calendrier de football à usage personnel en français, pour iPhone. Heure de Dakar. Analyses 1/N/2 en Premier League et Ligue 1 uniquement, sans recommandation de pari. Le dépôt de code `MuslimTechdkr/value-edge` est public ; les données de production sont exclusivement dans `MuslimTechdkr/value-edge-data`, privé.
 
 ## Deux workflows indépendants
 
@@ -31,9 +31,17 @@ Football data provided by the Football-Data.org API
 
 [Offre](https://www.football-data.org/pricing) · [Conditions](https://www.football-data.org/client/register) · [Fédération turque](https://www.tff.org/)
 
-Résultats et horaires potentiellement retardés. Pas de redistribution publique, pas de logos. Retirer les données couvertes à la résiliation. Tests historiques et modèles à l'étape 3 uniquement.
+Résultats et horaires potentiellement retardés. Pas de redistribution publique, pas de logos. Retirer les données couvertes à la résiliation. 
 
 18+ · Les paris présentent un risque de perte. Aucun résultat n'est garanti.
+
+## Analyses
+
+- `predict.py` s'exécute après chaque collecte. Il rejoue le modèle P0 figé (`model3b.py`, empreinte contrôlée) sur 2018/19 à aujourd'hui et enregistre les chances 1/N/2 des matchs des sept prochains jours dans le dépôt privé, fichier `history/predictions/2026-27.json`.
+- Seules les ligues ayant réussi l'examen final 2025/26 sont analysées : Premier League et Ligue 1.
+- Une analyse peut être mise à jour jusqu'à cinq minutes avant le coup d'envoi, avec les résultats des jours précédents. Ensuite elle est figée. Une analyse manquée n'est jamais ajoutée après coup. Un match reporté n'est pas compté.
+- `performance.py` compare chaque analyse au résultat, réussites et échecs. Aucune comparaison avec les cotes, aucun combiné, aucun conseil de mise.
+- Le modèle est à ne pas modifier : tout changement exigerait un nouvel examen sur une saison jamais utilisée.
 
 ### Lot 3A (proposition)
 
