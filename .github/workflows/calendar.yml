@@ -1,9 +1,10 @@
 name: Value Edge - Collecte privée
 on:
   schedule:
-    # Un essai par heure : GitHub retarde ou saute souvent des départs planifiés.
+    # Six essais par heure : GitHub retarde ou saute la plupart des départs planifiés.
+    # Un essai inutile s'arrête aussitôt, sans appel au fournisseur ni écriture.
     # REUSE (collect.py) limite les relevés réels à un toutes les 2 heures environ.
-    - cron: '23 * * * *'
+    - cron: '7,17,27,37,47,57 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +31,7 @@ jobs:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E collect.py
       - name: Calculer et enregistrer les analyses avant match
+        if: steps.collecte.outputs.skipped != 'true'
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E predict.py

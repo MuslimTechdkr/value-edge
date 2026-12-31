@@ -246,6 +246,7 @@ def validate_snapshot(batch):
 # Un essai par heure, un relevé réel toutes les 2 h environ : un départ sauté
 # par GitHub est rattrapé à l'essai suivant sans multiplier les appels.
 REUSE = timedelta(minutes=90)
+RETRY = timedelta(minutes=25)
 
 
 def fresh(entry, at):
@@ -255,6 +256,17 @@ def fresh(entry, at):
                 and read.date() == at.date()
                 and timedelta(0) <= at-read < REUSE
                 and (at.hour < 6 or read.hour >= 6))
+
+
+def nothing_to_do(batch, at):
+    """Départ planifié inutile : tout est frais, ou un essai vient d'avoir lieu (panne partielle)."""
+    if batch is None:
+        return False
+    made = stamp(batch.get("created"))
+    if not made or made.date() != at.date():
+        return False
+    return (timedelta(0) <= at-made < RETRY
+            or all(fresh(batch["leagues"].get(k, {}), at) for k in LEAGUES if k != "TSL"))
 
 
 def backup(code, old, reason, warnings):
@@ -410,6 +422,12 @@ def main():
     previous, version = store.read_latest()
     if previous is not None:
         validate_snapshot(previous)
+    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and nothing_to_do(previous, now()):
+        print("Calendrier déjà à jour, rien à relever.")
+        if os.getenv("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                print("skipped=true", file=f)
+        return
     records = store.read_turkey()
     def save_history(code, payload):
         path = season_path(code, CURRENT)
