@@ -147,6 +147,44 @@ class FinalTests(unittest.TestCase):
             with self.assertRaises(f.ExamError): f.run(s)
             ev.assert_not_called()
 
+    def test_preflight_all_leagues_and_pins(self):
+        d1,i1,r1 = generated("PL")
+        d2,i2,r2 = generated("FL1")
+        # Separate fictitious ID namespaces, except approved exclusion constants.
+        remap = {k: (k if k in f.EXCLUSION else "fd:"+str(int(k[3:])+10000))
+                 for k in d2["teams"]}
+        d2["teams"] = {remap[k]:v for k,v in d2["teams"].items()}
+        for t in i2["teams"]:
+            t["fd_id"] = remap[t["fd_id"]]
+        for m in d2["results"]:
+            m["id"] = "fd:"+str(int(m["id"][3:])+10000)
+            m["teams"] = [remap[k] for k in m["teams"]]
+        i1["archive_blob_sha"] = "pl-sha"
+        i2["archive_blob_sha"] = "fl-sha"
+        manifest = {"schema":1,"season":f.SEASON,"registry_sha":"reg-sha",
+                    "leagues":{"PL":i1,"FL1":i2}}
+        files = {f.IDENTITIES:(manifest,f.IDENTITY_SHA),f.REGISTRY:(r1+r2,"reg-sha"),
+                 f.FINAL_PATHS["PL"]:(d1,"pl-sha"),f.FINAL_PATHS["FL1"]:(d2,"fl-sha")}
+        for c in f.COUNTS:
+            for season in b.ALLOWED:
+                files[b.archive_path(c,season)] = ({"synthetic":True},"hist-sha")
+        store = Mock()
+        store.read.side_effect = files.__getitem__
+        with patch.object(b,"load_archive",return_value=([],[])) as loader:
+            history, finals, hashes = f.preflight(store)
+            self.assertEqual(loader.call_count,14)
+            self.assertEqual([len(finals[c]) for c in ("PL","FL1")],[380,305])
+            self.assertEqual(len(hashes),18)
+            # Source modified or incomplete: fail before historical replay.
+            loader.reset_mock()
+            files[f.FINAL_PATHS["FL1"]] = (d2,"altered")
+            with self.assertRaises(f.ExamError): f.preflight(store)
+            loader.assert_not_called()
+            files[f.FINAL_PATHS["FL1"]] = (d2,"fl-sha")
+            d2["results"].pop()
+            with self.assertRaises(f.ExamError): f.preflight(store)
+            loader.assert_not_called()
+
     def test_evaluation_integration_synthetic(self):
         history, finals = {}, {}
         for c in f.COUNTS:
