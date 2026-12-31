@@ -10,6 +10,7 @@ REPOSITORY = "MuslimTechdkr/value-edge-data"
 BASE = "https://api.github.com/repos/" + REPOSITORY
 LATEST_PATH = "data/latest.json"
 TURKEY_PATH = "data/turkey_confirmed.json"
+PREDICTIONS_PATH = "history/predictions/2026-27.json"
 MAX_BYTES = 750000
 SEASON_PATHS = {f"history/football-data.org/{s}/{c}.json" for s in ("2025-26", "2026-27") for c in ("PL", "FL1")}
 
@@ -62,7 +63,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH} | SEASON_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -118,4 +119,9 @@ class PrivateStore:
 def read_for_app(token):
     """Lecture seule ; aucune clé fournisseur et aucune écriture."""
     return PrivateStore(token).read_latest()[0] if token else None
+
+
+def read_predictions_for_app(token):
+    """Lecture seule du registre des analyses."""
+    return PrivateStore(token)._read(PREDICTIONS_PATH)[0] if token else None
 

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 import collect as c
 
@@ -32,6 +33,8 @@ def sample():
 
 class Controls(unittest.TestCase):
     def setUp(self):
+        st.cache_data.clear()
+        self.addCleanup(st.cache_data.clear)
         ctx = patch.object(c, "LEAGUES", {"FL1":"Ligue 1"})
         ctx.start()
         self.addCleanup(ctx.stop)

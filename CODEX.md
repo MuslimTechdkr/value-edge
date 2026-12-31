@@ -13,3 +13,7 @@ Crée une branche et une PR ; ne fusionne pas, ne fais pas de push forcé ni de 
 ## Autorisation limitée au lot 3A
 
 Voir [HISTORY_3A.md](HISTORY_3A.md). Aucun modèle, examen final, score de confiance, pronostic ni combiné avant validation explicite.
+
+## Analyses en service (31/12/2026)
+
+L'examen final 2025/26 est passé et réussi (PL et FL1). `model3b.py` et `final_exam.py` sont figés : ne pas les modifier. `predict.py` et `performance.py` : voir la section Analyses de README.md. Aucun combiné, aucune note de confiance, aucun conseil de mise.

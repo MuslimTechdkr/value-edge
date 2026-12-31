@@ -2,11 +2,16 @@ import unittest
 from datetime import timedelta
 from unittest.mock import patch
 
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 import collect as c
 
 
 class CalendarTests(unittest.TestCase):
+    def setUp(self):
+        st.cache_data.clear()
+        self.addCleanup(st.cache_data.clear)
+
     def test_competitions(self):
         self.assertEqual(list(c.LEAGUES), "PL PD SA BL1 FL1 PPL DED ELC BSA TSL".split())
 
@@ -38,7 +43,7 @@ class CalendarTests(unittest.TestCase):
     def test_filters(self):
         at = AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run()
         self.assertFalse(at.exception)
-        self.assertEqual(len(at.tabs), 3)
+        self.assertEqual(len(at.tabs), 4)
         self.assertGreaterEqual(len(at.selectbox[0].options), 7)
         self.assertEqual(len(at.selectbox[1].options), 11)
         self.assertEqual(len(at.selectbox[2].options), 4)
