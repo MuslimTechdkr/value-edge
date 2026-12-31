@@ -1,0 +1,27 @@
+name: Value Edge - Joueurs et blessés NBA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: value-edge-private-collection
+  cancel-in-progress: false
+jobs:
+  releve:
+    if: github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Installer le lecteur de fichiers
+        run: python -m pip install --quiet pyarrow==21.0.0
+      - name: Enregistrer les joueurs, blessés et cotes dans le dépôt privé
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E nba_players.py
