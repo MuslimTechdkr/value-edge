@@ -4,6 +4,8 @@ from html import escape
 import os
 from pathlib import Path
 import streamlit as st
+import fresh
+fresh.drop_old_modules()
 import combos
 import journal
 import sports
