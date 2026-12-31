@@ -52,9 +52,15 @@ class NbaLiveTests(unittest.TestCase):
         self.assertEqual(step(fresh(), AT, current(upcoming(day="2027-01-06")))["games"], {})
 
     def test_not_before_the_trial_starts(self):
+        at = datetime(2026, 12, 30, 15, tzinfo=timezone.utc)
+        self.assertEqual(step(fresh(), at, current(upcoming(start=at + timedelta(hours=8), day="2026-12-30")),
+                              {date(2026, 12, 30): {}})["games"], {})
+
+    def test_first_evening_is_shown_but_not_counted(self):
         at = datetime(2026, 12, 31, 15, tzinfo=timezone.utc)
-        self.assertEqual(step(fresh(), at, current(upcoming(start=at + timedelta(hours=8), day="2026-12-31")),
-                              {date(2026, 12, 31): {}})["games"], {})
+        led = step(fresh(), at, current(upcoming(start=at + timedelta(hours=8), day="2026-12-31")), {date(2026, 12, 31): {}})
+        led["games"]["9"].update(state="termine", score=[1, 2])
+        self.assertEqual((len(led["games"]), n.counted(led)), (1, []))
 
     def test_cancelled_and_postponed(self):
         led = step(fresh(), AT, current(upcoming()))
@@ -91,9 +97,10 @@ class NbaLiveTests(unittest.TestCase):
     def test_when_to_run(self):
         self.assertTrue(n.due(None, AT))
         self.assertFalse(n.due(None, AT.replace(hour=4)))
-        self.assertFalse(n.due({"updated": (AT - timedelta(hours=2)).isoformat()}, AT))
+        self.assertFalse(n.due({"updated": (AT - timedelta(hours=2)).isoformat(), "shown": "2026-12-31"}, AT))
         self.assertTrue(n.due({"updated": (AT - timedelta(hours=3)).isoformat()}, AT))
-        self.assertFalse(n.due({"updated": (AT - timedelta(days=9)).isoformat(), "verdict": {"n": 300}}, AT))
+        self.assertTrue(n.due({"updated": (AT - timedelta(hours=1)).isoformat()}, AT))  # ancien format
+        self.assertTrue(n.due({"updated": (AT - timedelta(days=9)).isoformat(), "verdict": {"n": 300}}, AT))
 
     def test_changed_model_refused(self):
         class Store:

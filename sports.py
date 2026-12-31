@@ -67,17 +67,34 @@ def absent(names):
     return ", ".join(f"{escape(n)} ({escape(str(pos or ''))}, {state})" for n, pos, state in names) or "aucun signalé"
 
 
-def basket_days(season):
-    """Prochains matchs et derniers résultats, par jour."""
+def basket_days(nba):
+    """Prochains matchs et derniers résultats, par jour, avec la prévision du modèle à l'essai quand elle existe."""
+    season, known = nba["season"], nba["games"]
+    for e in known.values():
+        if not 0 < e["p"] < 1 or not when(e["computed"]) < when(e["start"]):
+            raise ValueError
+    chance = lambda ident: known[ident]["p"] if ident in known and known[ident]["state"] != "reporte" else None
     teams = {k: NBA.get(v, v) for k, v in season["teams"].items()}
     coming, done = {}, {}
     for line in season.get("next", []):
-        _, _, start, home, away = line.split("|")
+        ident, _, start, home, away = line.split("|")
         t = when(start)
-        coming.setdefault(t.date(), []).append((t, teams.get(home, "?"), teams.get(away, "?")))
+        coming.setdefault(t.date(), []).append((t, teams.get(home, "?"), teams.get(away, "?"), chance(ident)))
     last = sorted({r.split("|")[1] for r in season["rows"]})[-2:]
     for line in season["rows"]:
-        _, day, home, away, hp, ap, periods, *_ = line.split("|")
+        ident, day, home, away, hp, ap, periods, *_ = line.split("|")
         if day in last:
-            done.setdefault(day, []).append((teams.get(home, "?"), teams.get(away, "?"), int(hp), int(ap), int(periods) > 4))
-    return {k: sorted(v) for k, v in sorted(coming.items())}, dict(sorted(done.items(), reverse=True))
+            done.setdefault(day, []).append((teams.get(home, "?"), teams.get(away, "?"), int(hp), int(ap), int(periods) > 4, chance(ident)))
+    order = lambda g: g[:3]
+    return ({k: sorted(v, key=order) for k, v in sorted(coming.items())},
+            {k: sorted(v, key=order) for k, v in sorted(done.items(), reverse=True)})
+
+
+def basket_result(x, y, more, p):
+    return f"{x}–{y}" + (" après prolongation" if more else "") + ("" if p is None else ", modèle : " + ("bon" if (p > .5) == (x > y) else "raté"))
+
+
+def basket_record(nba):
+    """Tous les matchs affichés et terminés, premier soir compris."""
+    done = [e for e in ((nba or {}).get("games") or {}).values() if e["state"] == "termine"]
+    return sum((e["p"] > .5) == (e["score"][0] > e["score"][1]) for e in done), len(done)
