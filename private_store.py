@@ -19,8 +19,9 @@ SEASON_PATHS = {season_path(c, s) for c in CODES for s in (CURRENT, PRIOR)} | {s
 LEAGUE_PATHS = {f"history/leagues/{c}.json" for c in {*CODES, *(c for c, _ in BACKFILL)} - {"PL", "FL1"}} | {
     "history/leagues/exam-claim.json", "history/leagues/exam-report.json"}
 NBA_REPORT = "history/nba/report.json"
+NBA_CLAIM, NBA_EXAM = "history/nba/exam-claim.json", "history/nba/exam-report.json"
 NBA_INJURIES, NBA_ODDS = "history/nba/injuries-2026.json", "history/nba/odds-2026.json"
-NBA_PATHS = {f"history/nba/{y}.json" for y in range(2018, 2027)} | {NBA_REPORT, NBA_INJURIES, NBA_ODDS} | {
+NBA_PATHS = {f"history/nba/{y}.json" for y in range(2018, 2027)} | {NBA_REPORT, NBA_INJURIES, NBA_ODDS, NBA_CLAIM, NBA_EXAM} | {
     f"history/nba/players-{y}.json" for y in range(2019, 2027)}
 
 
