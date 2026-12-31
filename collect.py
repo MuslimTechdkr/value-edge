@@ -1,4 +1,4 @@
-"""Calendrier à usage personnel, dépôt public. Exécution toutes les deux heures ou à la demande dans GitHub Actions uniquement."""
+"""Calendrier à usage personnel, dépôt public. Exécution toutes les heures ou à la demande dans GitHub Actions uniquement."""
 import csv
 import json
 import os
@@ -245,7 +245,7 @@ def validate_snapshot(batch):
 
 # Un essai par heure, un relevé réel toutes les 2 h environ : un départ sauté
 # par GitHub est rattrapé à l'essai suivant sans multiplier les appels.
-REUSE = timedelta(minutes=90)
+REUSE = timedelta(minutes=50)
 RETRY = timedelta(minutes=25)
 
 

@@ -18,8 +18,8 @@ def batch(minutes, state="Calendrier reçu"):
 class ScheduleTests(unittest.TestCase):
     def test_when_to_skip(self):
         self.assertFalse(c.nothing_to_do(None, AT))
-        self.assertTrue(c.nothing_to_do(batch(60), AT))
-        self.assertFalse(c.nothing_to_do(batch(91), AT))
+        self.assertTrue(c.nothing_to_do(batch(49), AT))
+        self.assertFalse(c.nothing_to_do(batch(51), AT))
         # Panne partielle : on réessaie, mais pas avant 25 minutes.
         self.assertTrue(c.nothing_to_do(batch(10, "Indisponible"), AT))
         self.assertFalse(c.nothing_to_do(batch(26, "Indisponible"), AT))
