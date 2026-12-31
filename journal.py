@@ -19,6 +19,22 @@ SHORT = {
     "West Bromwich Albion FC": "West Bromwich", "Queens Park Rangers FC": "QPR",
     "Rayo Vallecano de Madrid": "Rayo Vallecano", "Real Sociedad de Fútbol": "Real Sociedad",
     "Vitória SC": "Vitória SC", "FC Barcelona": "Barcelone",
+    "Sport Lisboa e Benfica": "Benfica", "Sporting Clube de Braga": "Braga", "GD Estoril Praia": "Estoril",
+    "CF Estrela da Amadora": "Estrela Amadora", "Académico de Viseu FC": "Académico Viseu",
+    "Real Betis Balompié": "Betis", "RC Celta de Vigo": "Celta Vigo", "Deportivo Alavés": "Alavés",
+    "RCD Mallorca": "Majorque", "Athletic Club": "Athletic Bilbao", "Sevilla FC": "Séville", "Valencia CF": "Valence",
+    "Cagliari Calcio": "Cagliari", "Como 1907": "Côme", "AC Pisa 1909": "Pise", "Frosinone Calcio": "Frosinone",
+    "Parma Calcio 1913": "Parme", "US Sassuolo Calcio": "Sassuolo", "Udinese Calcio": "Udinese",
+    "Hellas Verona FC": "Vérone", "SSC Napoli": "Naples", "AS Roma": "Rome", "SS Lazio": "Lazio",
+    "Bologna FC 1909": "Bologne", "Venezia FC": "Venise", "AC Milan": "AC Milan",
+    "1. FC Heidenheim 1846": "Heidenheim", "1. FC Köln": "Cologne", "1. FC Union Berlin": "Union Berlin",
+    "1. FSV Mainz 05": "Mayence", "Bayer 04 Leverkusen": "Leverkusen", "Borussia Dortmund": "Dortmund",
+    "Borussia Mönchengladbach": "M'gladbach", "Eintracht Frankfurt": "Francfort", "FC Augsburg": "Augsbourg",
+    "FC Bayern München": "Bayern", "FC St. Pauli 1910": "St. Pauli", "Hamburger SV": "Hambourg",
+    "RB Leipzig": "Leipzig", "SC Freiburg": "Fribourg", "SV Werder Bremen": "Brême", "FC Schalke 04": "Schalke",
+    "TSG 1899 Hoffenheim": "Hoffenheim", "VfB Stuttgart": "Stuttgart", "VfL Wolfsburg": "Wolfsburg",
+    "FC Groningen": "Groningue", "FC Twente '65": "Twente", "Feyenoord Rotterdam": "Feyenoord",
+    "Telstar 1963": "Telstar", "SBV Excelsior": "Excelsior", "NEC": "Nimègue", "PSV": "PSV", "AZ": "AZ",
 }
 MARKS = r"(?:AFC|ACF|FC|CF|SC|AC|AS|SS|SSC|US|CD|CS|GD|RC|CA|UD|BC|CFC|OSC)"
 

@@ -133,6 +133,55 @@ class RulesTests(unittest.TestCase):
             with self.assertRaises(p.PredictionError):
                 p.passed_leagues(bad)
 
+    def second_exam(self, **change):
+        r = {"season": "2025-26", "n": 10, "hits": 5, "ref_hits": 4, "passed": True,
+             "P0": {"log_loss": 1.0}, "baseline": {"log_loss": 1.1}}
+        return {"model": "P0", "model_sha256": p.f.MODEL_SHA, "inputs": dict(p.x.SHA),
+                "leagues": {c: {**r, "passed": c != "ELC"} for c in p.x.SEASONS}, **change}
+
+    def test_second_exam_must_match_frozen_data(self):
+        self.assertEqual(p.league_results(None), {})
+        self.assertEqual(len(p.league_results(self.second_exam())), 7)
+        for bad in ({"inputs": {}}, {"model_sha256": "x"}, {"leagues": {}}):
+            with self.assertRaises(p.PredictionError):
+                p.league_results(self.second_exam(**bad))
+
+    def run_leagues(self, broken=()):
+        kept = {"id": "fd:5", "code": "SA", "day": "2027-01-02", "kickoff": "2027-01-02T12:00:00+00:00", "state": "avant",
+                "computed": "2026-12-30T00:00:00+00:00", "result": None}
+        store = Mock()
+        store.read.side_effect = lambda path: {
+            p.f.REPORT: ({"model": "P0", "model_sha256": p.f.MODEL_SHA,
+                          "leagues": {c: {"passed": False} for c in p.f.COUNTS}}, "x"),
+            p.x.REPORT: (self.second_exam(), "x"), p.LATEST_PATH: ({"leagues": {}}, "x"),
+            p.PREDICTIONS_PATH: ({"schema": 1, "season": p.CURRENT, "matches": {"fd:5": kept}}, "x")}.get(path, (None, None))
+        opened = []
+
+        def one(_, code, latest, matches, at):
+            opened.append(code)
+            if code in broken:
+                matches.clear()
+                raise p.PredictionError("x")
+            return {"open": True}
+        with patch.object(p.f, "preflight", return_value=({}, {}, {})), patch.object(p, "exam_summary", return_value={}), \
+                patch.object(p, "more_league", one):
+            trouble = p.run(store, AT)
+        return trouble, opened, store.write_ledger.call_args[0][0]
+
+    def test_only_passed_leagues_open(self):
+        trouble, opened, book = self.run_leagues()
+        self.assertEqual((trouble, sorted(opened)), ([], ["BL1", "DED", "PD", "PPL", "SA"]))
+        self.assertEqual(book["leagues"]["ELC"], {"open": False, "exam": "rate"})
+        self.assertEqual(book["leagues"]["BSA"], {"open": False, "exam": "reussi"})
+        self.assertIn("raté son examen", perf.why_missing(book, {"code": "ELC"}))
+        self.assertFalse(book["exam"]["ELC"]["passed"])
+
+    def test_one_broken_league_does_not_touch_the_rest(self):
+        trouble, _, book = self.run_leagues(broken=("SA",))
+        self.assertEqual(trouble, ["SA"])
+        self.assertIn("fd:5", book["matches"])
+        self.assertTrue(book["leagues"]["PD"]["open"])
+
     def test_unknown_or_swapped_club_refused(self):
         names = {f"fd:{i}": f"N{i}" for i in range(20)}
         registry = [{"league": "PL", "club_id": f"id{i}", "source_names": [f"N{i}"], "status": "approved"} for i in range(20)]
