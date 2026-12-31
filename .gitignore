@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Données de production : uniquement dépôt privé, jamais ici
+/data/

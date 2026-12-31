@@ -3,10 +3,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 from datetime import timedelta
 from io import StringIO
-import json
-from pathlib import Path
 import secrets
-import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
@@ -35,14 +32,9 @@ def sample():
 
 class Controls(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        for obj, key, val in [(c, "LATEST",self.root/"data"/"latest.json"),
-                              (c,"LEAGUES",{"FL1":"Ligue 1"})]:
-            ctx = patch.object(obj,key,val)
-            ctx.start()
-            self.addCleanup(ctx.stop)
+        ctx = patch.object(c, "LEAGUES", {"FL1":"Ligue 1"})
+        ctx.start()
+        self.addCleanup(ctx.stop)
 
     def test_clock_and_limit_including_retries(self):
         client = c.Client(secrets.token_hex())
@@ -76,20 +68,27 @@ class Controls(unittest.TestCase):
 
     def test_secret_not_logged_or_stored(self):
         key = secrets.token_hex()
+        token = "github_pat_" + secrets.token_hex()
         out = StringIO()
-        with patch.dict(c.os.environ, {"FOOTBALL_DATA_API_KEY":key},clear=True), \
+        store = Mock()
+        store.read_latest.return_value = (None, None)
+        store.read_turkey.return_value = None
+        with patch.dict(c.os.environ, {"FOOTBALL_DATA_API_KEY":key, "VALUE_EDGE_DATA_TOKEN":token},clear=True), \
+                patch.object(c,"PrivateStore",return_value=store), \
                 patch.object(c,"collect",return_value=sample()), redirect_stdout(out):
             c.main()
-        self.assertNotIn(key, out.getvalue()+c.LATEST.read_text())
+        store.write_latest.assert_called_once_with(sample(), None)
+        for secret in (key, token):
+            self.assertNotIn(secret, out.getvalue()+str(store.write_latest.call_args))
 
     def test_cache_and_repeat_run(self):
-        c.save(sample())
+        batch = sample()
         client = Mock(calls=0)
         with patch.object(c, "now",return_value=AT+timedelta(minutes=10)):
             for _ in range(3):
-                c.save(c.collect(client, c.cached_leagues()))
+                batch = c.collect(client, batch["leagues"])
         client.read.assert_not_called()
-        self.assertEqual(c.cached_leagues(), sample()["leagues"])
+        self.assertEqual(batch["leagues"], sample()["leagues"])
 
     def test_new_date_or_thirty_minutes_expires(self):
         old = sample()["leagues"]["FL1"]
@@ -112,17 +111,19 @@ class Controls(unittest.TestCase):
         self.assertFalse(c.upcoming(b, AT))
 
     def test_total_failure_never_replaces_snapshot(self):
-        c.save(sample())
-        original = c.LATEST.read_bytes()
-        with patch.object(c.Client,"read",side_effect=c.FeedError("429")), \
+        store = Mock()
+        store.read_latest.return_value = (sample(), "a"*40)
+        store.read_turkey.return_value = None
+        with patch.object(c,"PrivateStore",return_value=store), \
+                patch.object(c.Client,"read",side_effect=c.FeedError("429")), \
                 patch.dict(c.os.environ,{"FOOTBALL_DATA_API_KEY":secrets.token_hex()}), \
                 self.assertRaises(c.FeedError):
             c.main()
-        self.assertEqual(c.LATEST.read_bytes(),original)
+        store.write_latest.assert_not_called()
 
     def test_fallback_is_visible_with_original_date(self):
-        c.save(sample())
-        with patch.object(c, "now",return_value=AT+timedelta(days=2)):
+        with patch("private_store.read_for_app", side_effect=lambda _: sample()), \
+                patch.object(c, "now",return_value=AT+timedelta(days=2)):
             at = AppTest.from_file(str(c.ROOT/"app.py")).run()
             self.assertFalse(at.exception)
             self.assertTrue(any("27/02/2022" in x.value for x in at.warning))
@@ -162,4 +163,6 @@ class Controls(unittest.TestCase):
 
     def test_no_finished_games_in_next_five(self):
         self.assertFalse(c.upcoming(sample(), BASE-timedelta(minutes=1)))
-        self.assertIn("Aucune rencontre", c.report(sample(), AT))
+        self.assertNotIn(PAST["homeTeam"]["name"], c.report(sample(), AT))
+        self.assertNotIn(PAST["awayTeam"]["name"], c.report(sample(), AT))
+        self.assertNotIn("16:05", c.report(sample(), AT))

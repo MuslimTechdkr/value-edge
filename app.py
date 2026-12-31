@@ -1,9 +1,10 @@
-"""Value Edge · lecture seule. Aucun secret ni requête sportive ici."""
+"""Value Edge · lecture privée côté serveur, sans requête sportive."""
 from datetime import date, timedelta
 from html import escape
-import json
+import os
 import streamlit as st
-from collect import LATEST, LEAGUES, EMPTY_TR, stamp, now, visible_turkey, unique_events, FeedError
+from private_store import read_for_app, StorageError
+from collect import LEAGUES, EMPTY_TR, stamp, now, visible_turkey, unique_events, FeedError
 
 st.set_page_config(page_title="Value Edge · Football", page_icon="⚽", layout="centered")
 st.html("""
@@ -61,10 +62,10 @@ def instant(value):
 
 
 def read_batch():
-    if not LATEST.exists():
-        return None, "Le premier calendrier est en attente de collecte."
     try:
-        batch = json.loads(LATEST.read_text(encoding="utf-8"))
+        batch = read_for_app(os.getenv("VALUE_EDGE_READ_TOKEN", ""))
+        if batch is None:
+            return None, "Le premier calendrier est en attente de collecte ou de configuration privée."
         if set(batch["leagues"]) != set(LEAGUES) or not stamp(batch["created"]):
             raise ValueError
         for code, entry in batch["leagues"].items():
@@ -81,7 +82,7 @@ def read_batch():
         if batch["day"] != TODAY.isoformat():
             return batch, "Calendrier à actualiser. Archive du " + instant(batch["created"])+"."
         return batch, None
-    except (KeyError, TypeError, ValueError, OSError, FeedError, AttributeError):
+    except (KeyError, TypeError, ValueError, OSError, FeedError, StorageError, AttributeError):
         return None, "Calendrier illisible. Relance les contrôles GitHub Actions."
 
 

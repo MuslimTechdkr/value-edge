@@ -1,0 +1,25 @@
+name: Value Edge - Tests sans secrets
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      STREAMLIT_LOGGER_LEVEL: error
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -r requirements.txt
+      - name: Vérifier sans accès aux données ni aux secrets
+        run: python -m unittest discover -s tests -v

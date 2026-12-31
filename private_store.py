@@ -1,0 +1,106 @@
+"""GitHub Contents API : données privées uniquement, aucun fichier local."""
+import base64
+import binascii
+import json
+import re
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+REPOSITORY = "MuslimTechdkr/value-edge-data"
+BASE = "https://api.github.com/repos/" + REPOSITORY
+LATEST_PATH = "data/latest.json"
+TURKEY_PATH = "data/turkey_confirmed.json"
+MAX_BYTES = 750000
+
+
+class StorageError(Exception):
+    """Messages fixes, sans contenu de réponse ni identifiant."""
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class PrivateStore:
+    def __init__(self, token):
+        if not isinstance(token, str) or not re.fullmatch(r"github_pat_[A-Za-z0-9_]+", token):
+            raise StorageError("Jeton de données absent ou format non accepté")
+        self._token = token
+        self._opener = build_opener(NoRedirect)
+
+    def _request(self, path, method="GET", payload=None, missing_ok=False):
+        req = Request(BASE + path, method=method,
+                      data=json.dumps(payload).encode() if payload is not None else None,
+                      headers={"Authorization": "Bearer " + self._token,
+                               "Accept": "application/vnd.github+json",
+                               "X-GitHub-Api-Version": "2022-11-28",
+                               "Content-Type": "application/json"})
+        try:
+            with self._opener.open(req, timeout=20) as response:
+                raw = response.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise StorageError("Réponse GitHub trop grande")
+            return json.loads(raw)
+        except HTTPError as exc:
+            if exc.code == 404 and missing_ok:
+                return None
+            raise StorageError(f"Accès au stockage refusé ou indisponible ({exc.code})") from None
+        except (URLError, TimeoutError, OSError, ValueError):
+            raise StorageError("Connexion au stockage indisponible") from None
+
+    def verify_private(self):
+        repo = self._request("")
+        if (not isinstance(repo, dict) or repo.get("full_name") != REPOSITORY
+                or repo.get("private") is not True or repo.get("visibility") != "private"
+                or repo.get("default_branch") != "main"):
+            raise StorageError("Stockage refusé : dépôt privé dédié et branche main requis")
+        # Ne pas confondre un dépôt non initialisé avec un fichier encore absent.
+        branch = self._request("/branches/main")
+        if not isinstance(branch, dict) or branch.get("name") != "main":
+            raise StorageError("Branche de stockage non disponible")
+
+    def _read(self, path):
+        if path not in (LATEST_PATH, TURKEY_PATH):
+            raise StorageError("Chemin de stockage non autorisé")
+        self.verify_private()
+        obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
+        if obj is None:
+            return None, None
+        try:
+            if (obj["type"] != "file" or obj["path"] != path or obj["encoding"] != "base64"
+                    or not re.fullmatch(r"[a-f0-9]{40}", obj["sha"])):
+                raise ValueError
+            raw = base64.b64decode("".join(obj["content"].split()), validate=True)
+            if len(raw) > MAX_BYTES:
+                raise ValueError
+            return json.loads(raw), obj["sha"]
+        except (KeyError, TypeError, AttributeError, ValueError, binascii.Error):
+            raise StorageError("Fichier privé illisible, aucune modification") from None
+
+    def read_latest(self):
+        return self._read(LATEST_PATH)
+
+    def read_turkey(self):
+        return self._read(TURKEY_PATH)[0]
+
+    def write_latest(self, batch, previous_sha):
+        raw = json.dumps(batch, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
+        if len(raw) > MAX_BYTES:
+            raise StorageError("Lot trop grand, ancien lot conservé")
+        if self._token.encode() in raw:
+            raise StorageError("Lot refusé pour protéger les identifiants")
+        self.verify_private()
+        payload = {"message": "Actualiser le calendrier privé", "branch": "main",
+                   "content": base64.b64encode(raw).decode("ascii"),
+                   "committer": {"name": "Value Edge", "email": "41898282+github-actions[bot]@users.noreply.github.com"}}
+        if previous_sha is not None:
+            if not re.fullmatch(r"[a-f0-9]{40}", previous_sha):
+                raise StorageError("Version de stockage invalide")
+            payload["sha"] = previous_sha
+        self._request("/contents/" + LATEST_PATH, "PUT", payload)
+
+
+def read_for_app(token):
+    """Lecture seule ; aucune clé fournisseur et aucune écriture."""
+    return PrivateStore(token).read_latest()[0] if token else None
