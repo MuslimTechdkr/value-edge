@@ -6,11 +6,15 @@ from pathlib import Path
 import streamlit as st
 import combos
 import journal
-from private_store import read_for_app, read_predictions_for_app, StorageError
+import sports
+from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app,
+                           StorageError)
 import performance as perf
 from collect import LEAGUES, EMPTY_TR, stamp, now, visible_turkey, unique_events, blocking_warnings, FeedError
 
-st.set_page_config(page_title="Value Edge · Football", page_icon="⚽", layout="centered")
+from nhl_live import NAMES as NHL
+
+st.set_page_config(page_title="Value Edge", page_icon="⚽", layout="centered")
 st.html(Path(__file__).with_name("style.css"))
 ND = "non disponible"
 MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
@@ -34,7 +38,8 @@ def instant(value):
 @st.cache_data(ttl=300, show_spinner="Lecture du calendrier…")
 def remembered(kind, token):
     """Cinq minutes de mémoire : un filtre touché ne relance pas de lecture privée."""
-    return (read_for_app if kind == "calendrier" else read_predictions_for_app)(token)
+    return {"calendrier": read_for_app, "analyses": read_predictions_for_app, "hockey": read_hockey_for_app,
+            "basket": read_basket_for_app}[kind](token)
 
 
 def stored(kind):
@@ -46,6 +51,14 @@ def read_analyses():
     """Une panne des analyses ne masque jamais le calendrier."""
     try:
         return perf.checked(stored("analyses"))
+    except (KeyError, TypeError, ValueError, OSError, StorageError, AttributeError):
+        return None
+
+
+def read_other(kind, check=lambda x: x):
+    """Une panne d'un sport ne masque jamais les autres."""
+    try:
+        return check(stored(kind))
     except (KeyError, TypeError, ValueError, OSError, StorageError, AttributeError):
         return None
 
@@ -179,12 +192,14 @@ def show_combos(day):
             home, away = journal.short(x["home"]), journal.short(x["away"])
             pick = (home, f"nul {home} – {away}", away)[x["pick"]]
             picks.append(pick)
-            details_ += row(pick, f"{home} – {away}, {combos.chance(x['p'])}")
+            details_ += row(pick, f"{home} – {away}{', hockey' if x['code'] == 'NHL' else ''}, {combos.chance(x['p'])}")
         teams += f'<div class="j-row j-pick"><span><b>{txt(name)}</b></span><span>{txt(", ".join(picks))}</span></div>'
         details_ += "" if kind == "cascadeur" else '<div class="j-gap"></div>'
     st.html(f'<div class="j-two">{cells}</div>{teams}')
     with st.expander("Voir les matchs des combinés"):
         st.html(details_)
+    if any(x["code"] == "NHL" for c in found.values() for x in c["legs"]):
+        small("Au hockey, l'équipe doit gagner avant les tirs au but.")
     small("Cote calculée par le modèle. Un bookmaker paie moins, donc un combiné fait perdre à la longue. "
           "Ce n'est pas un conseil de pari.")
 
@@ -194,7 +209,7 @@ ledger = read_analyses()
 coverage = batch["leagues"] if batch else {}
 matches = [m for v in coverage.values() for m in v["matches"]]
 st.html(f'<div class="j-top"><b>Value Edge</b><span>{label(TODAY)}</span></div>')
-agenda, record, leagues, method = st.tabs(["Matchs", "Bilan", "Ligues", "Méthode"])
+agenda, basket, hockey, record, infos = st.tabs(["Foot", "Basket", "Hockey", "Bilan", "Infos"])
 with agenda:
     if issue:
         st.warning(issue)
@@ -264,8 +279,54 @@ with agenda:
               else "Aucune rencontre pour ces filtres dans les données reçues.")
     if league in ("TSL", "ALL") and not any(m["code"] == "TSL" and m["day"] == selected.isoformat() for m in matches):
         small("Süper Lig : " + EMPTY_TR.lower() + ".")
+with basket:
+    nba = read_other("basket")
+    st.html(f"""<div class="j-box"><b>Pas encore d'analyse NBA.</b> Le modèle a raté son examen : il était trop sûr de lui.
+        Une version corrigée est testée en secret sur les vrais matchs : {nba['done'] if nba else 0} terminés
+        sur {nba['target'] if nba else 300}. Ses prévisions s'afficheront seulement si elle réussit.</div>""")
+    try:
+        coming, done = sports.basket_days(nba["season"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        coming, done = {}, {}
+        small("Calendrier NBA non disponible.")
+    for day, games in coming.items():
+        section("Cette nuit et ce soir" if day == TODAY else label(day))
+        st.html("".join(row(f"{h} – {a}", t.strftime("%H:%M")) for t, h, a in games))
+    for day, games in done.items():
+        section("Résultats, " + label(date.fromisoformat(day)).lower())
+        st.html("".join(row(f"{h} – {a}", f"{x}–{y}" + (" après prolongation" if more else "")) for h, a, x, y, more in games))
+    if nba:
+        small("Heures de Dakar. Les résultats sont classés par jour américain. Source : BALLDONTLIE. Dernier relevé : " + instant(nba["season"].get("retrieved_at")) + ".")
+with hockey:
+    nhl = read_other("hockey", sports.checked_hockey)
+    coming, done = sports.hockey_days(nhl)
+    if not nhl:
+        small("Analyses NHL en attente du premier relevé.")
+    elif not coming:
+        st.html("""<div class="j-box"><b>Pas de match analysé pour l'instant.</b> Les matchs du soir arrivent chaque matin.</div>""")
+    for day, games in coming.items():
+        section(("Aujourd’hui, " if day == TODAY else "") + (label(day).lower() if day == TODAY else label(day)))
+        for e in games:
+            home, away = sports.NB.join(NHL[e["home"]].split()), sports.NB.join(NHL[e["away"]].split())
+            parts, best = sports.percents(e["p"]), 0 if e["p"] >= .5 else 1
+            cells = "".join(f'<div><span class="j-num{" j-red" if i == best and parts[i] >= 60 else ""}">{parts[i]}{sports.NB}%</span>'
+                            f'{"<b>" if i == best else ""}{txt(n)}{"</b>" if i == best else ""}</div>' for i, n in enumerate((home, away)))
+            st.html(f'<div class="j-kicker j-when">{sports.when(e["start"]).strftime("%H:%M")}{", commencé" if e["state"] == "fige" else ""}</div><div class="j-two">{cells}</div>')
+            with st.expander("Bookmaker et absents"):
+                b = sports.percents(e["book"]) if e.get("book") else None
+                st.html(row("Selon le bookmaker", f"{home} {b[0]} %, {away} {b[1]} %" if b else ND)
+                        + "".join(f'<div class="j-row j-pick"><span><b>{txt(n)}</b></span><span>{sports.absent(x)}</span></div>'
+                                  for n, x in zip((home, away), e["absent"])))
+    for day, games in done.items():
+        section("Résultats, " + label(day).lower())
+        st.html("".join(row(f"{NHL[e['home']]} – {NHL[e['away']]}", sports.result(e)) for e in games))
+    if nhl:
+        small("Chance de gagner si le match ne va pas aux tirs au but. Le modèle ne connaît ni les absents ni le gardien titulaire : "
+              "regarde-les avant de te faire un avis. Il se trompe environ quatre fois sur dix. Ce n'est pas un conseil de pari.")
+        small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
+              "Dernier calcul : " + instant(nhl["updated"]) + ".")
 with record:
-    st.html('<h2 class="j-h2" style="border:0;margin:0">Cette saison, en direct</h2>')
+    st.html('<h2 class="j-h2" style="border:0;margin:0">Foot, cette saison en direct</h2>')
     live = perf.live(ledger)
     if not live["n"]:
         st.html("<div>Aucun match analysé n'est encore terminé. Chaque analyse est enregistrée avant "
@@ -276,18 +337,26 @@ with record:
         if live["n"] < 100:
             small("Moins de 100 matchs : trop peu pour juger le modèle.")
         st.html("".join(row(line, detail) for line, detail in live["last"]))
+    tally = sports.hockey_record(nhl)
+    section("Hockey, en direct")
+    st.html(row("Bons résultats du modèle", f"{tally['hits']} sur {tally['n']}" if tally["n"] else "aucun match terminé")
+            + (row(f"Bookmaker, mêmes {tally['both']} matchs", f"{tally['book']} contre {tally['same']} pour le modèle") if tally["both"] else ""))
     section("Combinés, en direct")
     for kind, name in combos.KINDS.items():
         won, total = combos.record(ledger, kind)
         past_won, past = combos.PAST[kind]
         st.html(row(name, f"{won} gagné{'s' if won > 1 else ''} sur {total}" if total else "aucun terminé")
-                + row(f"Test sur {combos.PAST['season']}", f"{past_won} gagnés sur {past}"))
+                + row(f"Test foot et hockey {combos.PAST['season']}", f"{past_won} gagnés sur {past}"))
     exam = perf.exam(ledger)
     if not exam:
         small("Résultats de l'examen non disponibles.")
     for passed, title in ((True, "Examen réussi"), (False, "Examen raté, donc pas d'analyse")):
         lines = "".join(row(f"{LEAGUES[code]} {x['season']}", f"{perf.rate(x['hits'], x['n'])} contre {perf.rate(x['ref_hits'], x['n'])}".replace(" %", journal.NB + "%"))
                         for code, x in exam if x["passed"] is passed)
+        if passed and nhl:
+            lines += row("NHL 2025-26 et 2026-27", f"{perf.rate(nhl['exam']['hits'], nhl['exam']['n'])} contre {perf.rate(nhl['exam']['ref_hits'], nhl['exam']['n'])}".replace(" %", journal.NB + "%"))
+        if not passed:
+            lines += row("NBA, conditions réelles", f"63{journal.NB}% contre 51{journal.NB}%, trop sûr de lui")
         if lines:
             section(title)
             st.html(lines)
@@ -295,7 +364,8 @@ with record:
           "Examen passé une seule fois par championnat, sur une saison jamais utilisée pour régler le modèle. "
           "Il a été passé par la première version. Depuis, le modèle utilise aussi les buts attendus : sur 2025-26, ses pourcentages sont un peu plus justes, sans trouver plus de vainqueurs. "
           "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers : la comparaison n'a pas été faite.")
-with leagues:
+with infos:
+    section("Championnats de foot")
     lines = ""
     for code, name in LEAGUES.items():
         entry = coverage.get(code, {})
@@ -311,7 +381,6 @@ with leagues:
         lines += row(name, state)
     st.html(lines)
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. Seules les dates confirmées sont affichées en Süper Lig.")
-with method:
     st.markdown("**Comment lire le calendrier**")
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
@@ -319,7 +388,8 @@ with method:
     st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur, et de la qualité des occasions (buts attendus, ou xG) pour les matchs de plus de 30 jours. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
     st.write("Les autres championnats ont raté l’examen ou manquent de données : seul leur calendrier est affiché. Aucun conseil de mise n’est proposé.")
-    st.write("Les deux combinés sont construits avec les favoris du modèle. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
+    st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket s’ajoutera si son modèle réussit son essai. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
+    st.write("Pour la NHL, le modèle donne une note à chaque équipe à partir des buts et des buts attendus, avec l’avantage du terrain et la fatigue d’un match la veille.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
 if batch:
     small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")

@@ -1,4 +1,7 @@
-"""Combiné du jour et cascadeur, tirés des analyses de football. Aucun conseil de mise.
+"""Combiné du jour et cascadeur, tirés des analyses de football et de hockey. Aucun conseil de mise.
+
+Seuls les sports dont le modèle a réussi son examen entrent ici : pas la NBA pour l'instant.
+Au hockey, le pari est « gagne avant les tirs au but » : la source ne donne pas le vainqueur des tirs au but.
 
 La cote affichée est la cote « juste » du modèle (1 / chance), pas celle d'un bookmaker, qui paie moins.
 Un combiné peut changer jusqu'à cinq minutes avant son premier match, puis il est figé et compté dans le bilan.
@@ -12,10 +15,11 @@ from math import prod
 import performance as perf
 
 MARGIN = timedelta(minutes=5)
+SHOOTOUT = .07        # part des matchs NHL finis aux tirs au but, 2018-19 à 2025-26
 KINDS = {"jour": "Combiné du jour", "cascadeur": "Cascadeur"}
 LOW, HIGH = 1/3, 1/2  # cote juste entre 2 et 3
 LONG = .01            # cote juste de 100 au minimum
-PAST = {"season": "2025-26", "jour": (64, 131), "cascadeur": (2, 93)}  # test rétrospectif, sept championnats
+PAST = {"season": "2025-26", "jour": (97, 210), "cascadeur": (2, 176)}  # test rétrospectif, sept championnats et NHL
 LOCKED = ("legs", "p", "start", "computed")
 
 
@@ -27,6 +31,12 @@ def leg(e):
     pick = perf.pick(e["probs"])
     return {"id": e["id"], "code": e["code"], "kickoff": e["kickoff"], "home": e["home"], "away": e["away"],
             "pick": pick, "p": e["probs"][pick]}
+
+
+def hockey_leg(ident, e, names):
+    home = e["p"] >= .5
+    return {"id": "nhl:" + ident, "code": "NHL", "kickoff": e["start"], "home": names[e["home"]], "away": names[e["away"]],
+            "pick": 0 if home else 2, "p": round((e["p"] if home else 1 - e["p"]) * (1 - SHOOTOUT), 4)}
 
 
 def daily(legs):
@@ -43,8 +53,8 @@ def long_shot(legs):
     return None
 
 
-def build(entries, at):
-    legs = sorted((leg(e) for e in entries if e["state"] == "avant" and when(e["kickoff"]) > at + MARGIN),
+def build(legs, at):
+    legs = sorted((x for x in legs if when(x["kickoff"]) > at + MARGIN),
                   key=lambda x: (-x["p"], x["id"]))
     out = {}
     for kind, make in (("jour", daily), ("cascadeur", long_shot)):
@@ -56,10 +66,16 @@ def build(entries, at):
     return out
 
 
-def settle(combo, matches):
+def settle(combo, matches, hockey):
     """Perdu dès qu'un match est raté ; gagné quand tous sont bons ; annulé si un match est reporté."""
     results = []
     for x in combo["legs"]:
+        if x["code"] == "NHL":
+            e = hockey.get(x["id"][4:])
+            # Égalité au score = tirs au but : le pari est perdu.
+            results.append(None if e is None or e["state"] == "reporte" else "attente" if e["state"] != "termine" else
+                           e["score"][0] != e["score"][1] and (0 if e["score"][0] > e["score"][1] else 2) == x["pick"])
+            continue
         e = matches.get(x["id"])
         if e is None or e["kickoff"][:10] != x["kickoff"][:10]:
             e = matches.get(f"{x['id']}@{x['kickoff'][:10]}")
@@ -69,21 +85,25 @@ def settle(combo, matches):
                       else "fige" if "attente" in results else "gagne")
 
 
-def update(ledger, at):
+def update(ledger, at, hockey=None, names=None):
     """Modifie `ledger["combos"]` : reconstruit ce qui n'a pas commencé, fige et règle le reste."""
     combos = ledger.setdefault("combos", {})
     before = copy.deepcopy(combos)
     days = defaultdict(list)
     for e in ledger["matches"].values():
         if perf.is_open(ledger, e["code"]) and e["state"] == "avant":
-            days[e["day"]].append(e)
+            days[e["day"]].append(leg(e))
+    hockey = hockey or {}
+    for ident, e in hockey.items():
+        if e["state"] == "avant":
+            days[e["day"]].append(hockey_leg(ident, e, names))  # jour américain : la soirée et la nuit qui suit
     for day in set(days) | set(combos):
         new, kept = build(days.get(day, []), at), combos.get(day, {})
         for kind in KINDS:
             old = kept.get(kind)
             if old and when(old["start"]) <= at + MARGIN:
                 if old["state"] in ("avant", "fige"):
-                    settle(old, ledger["matches"])
+                    settle(old, ledger["matches"], hockey)
             elif kind in new:
                 kept[kind] = new[kind]
             else:

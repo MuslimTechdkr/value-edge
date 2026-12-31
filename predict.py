@@ -20,7 +20,8 @@ import leagues_exam as x
 import model3b as b
 import xg_data
 import xg_model
-from private_store import LATEST_PATH, PREDICTIONS_PATH, StorageError, XG_LEAGUES, XG_PATHS, xg_path
+from nhl_live import NAMES as NHL_NAMES
+from private_store import LATEST_PATH, NHL_LIVE, PREDICTIONS_PATH, StorageError, XG_LEAGUES, XG_PATHS, xg_path
 from season_store import CURRENT, season_path
 
 SEASON_START, SEASON_END = date(2026, 7, 1), date(2027, 7, 1)
@@ -28,7 +29,7 @@ MARGIN = timedelta(minutes=5)  # aucune écriture à l'approche du coup d'envoi
 MORE = tuple(x.OPEN)  # ligues du second examen dont la saison 2026/27 est suivie ; Brésil : saison terminée
 SEASON_FILES = {c: season_path(c, CURRENT) for c in (*f.COUNTS, *MORE)}
 READS = f.READ_PATHS | set(SEASON_FILES.values()) | {x.FILES[c] for c in MORE} | {
-    x.REPORT, LATEST_PATH, PREDICTIONS_PATH} | XG_PATHS
+    x.REPORT, LATEST_PATH, PREDICTIONS_PATH, NHL_LIVE} | XG_PATHS
 LOCKED = ("day", "kickoff", "home", "away", "probs", "ref", "goals", "computed", "results_until", "model", "p0")
 
 
@@ -299,8 +300,9 @@ def run(store, at):
                   exam={**exam_summary(report, history, finals), **{c: exam_line(r) for c, r in others.items()}})
     kept = copy.deepcopy(ledger.get("combos", {}))
     try:
-        combos.update(ledger, at)
-    except (KeyError, TypeError, ValueError):
+        nhl, _ = store.read(NHL_LIVE)
+        combos.update(ledger, at, (nhl or {}).get("games"), NHL_NAMES)
+    except (KeyError, TypeError, ValueError, StorageError):
         # Un défaut des combinés ne bloque jamais les analyses.
         ledger["combos"] = kept
         trouble.append("combinés")

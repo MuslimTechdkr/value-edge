@@ -1,0 +1,83 @@
+"""Pages Basket et Hockey : mise en forme seulement. Aucun réseau, aucun calcul de modèle."""
+from datetime import datetime, timezone
+from html import escape
+
+NB = "\u00a0"
+NBA = {"Atlanta Hawks": "Atlanta", "Boston Celtics": "Boston", "Brooklyn Nets": "Brooklyn", "Charlotte Hornets": "Charlotte",
+       "Chicago Bulls": "Chicago", "Cleveland Cavaliers": "Cleveland", "Dallas Mavericks": "Dallas", "Denver Nuggets": "Denver",
+       "Detroit Pistons": "Detroit", "Golden State Warriors": "Golden State", "Houston Rockets": "Houston",
+       "Indiana Pacers": "Indiana", "LA Clippers": "LA Clippers", "Los Angeles Lakers": "LA Lakers", "Memphis Grizzlies": "Memphis",
+       "Miami Heat": "Miami", "Milwaukee Bucks": "Milwaukee", "Minnesota Timberwolves": "Minnesota",
+       "New Orleans Pelicans": "New Orleans", "New York Knicks": "New York", "Oklahoma City Thunder": "Oklahoma City",
+       "Orlando Magic": "Orlando", "Philadelphia 76ers": "Philadelphie", "Phoenix Suns": "Phoenix",
+       "Portland Trail Blazers": "Portland", "Sacramento Kings": "Sacramento", "San Antonio Spurs": "San Antonio",
+       "Toronto Raptors": "Toronto", "Utah Jazz": "Utah", "Washington Wizards": "Washington"}
+
+
+def when(value):
+    return datetime.fromisoformat(value).astimezone(timezone.utc)  # Dakar = UTC
+
+
+def checked_hockey(ledger):
+    """Refuse un registre incohérent plutôt que d'afficher une analyse douteuse."""
+    if ledger is None:
+        return None
+    if ledger["schema"] != 1:
+        raise ValueError
+    for e in ledger["games"].values():
+        if not 0 < e["p"] < 1 or not when(e["computed"]) < when(e["start"]) or (e["state"] == "termine") != (e["score"] is not None):
+            raise ValueError
+    return ledger
+
+
+def percents(p):
+    home = round(100 * p)
+    return home, 100 - home
+
+
+def hockey_days(ledger):
+    """Matchs regroupés par jour de Dakar : à venir d'abord, puis les derniers joués."""
+    games = sorted((ledger or {}).get("games", {}).values(), key=lambda e: (e["start"], e["home"]))
+    coming, done = {}, {}
+    for e in games:
+        if e["state"] in ("avant", "fige"):
+            coming.setdefault(when(e["start"]).date(), []).append(e)
+        elif e["state"] == "termine":
+            done.setdefault(when(e["start"]).date(), []).append(e)
+    return coming, dict(sorted(done.items(), reverse=True)[:2])
+
+
+def hockey_record(ledger):
+    """Bilan hors tirs au but, comme à l'examen."""
+    done = [e for e in (ledger or {}).get("games", {}).values() if e["state"] == "termine" and e["score"][0] != e["score"][1]]
+    good = lambda p, e: (p > .5) == (e["score"][0] > e["score"][1])
+    booked = [e for e in done if e.get("book")]
+    return {"n": len(done), "hits": sum(good(e["p"], e) for e in done),
+            "both": len(booked), "same": sum(good(e["p"], e) for e in booked), "book": sum(good(e["book"], e) for e in booked)}
+
+
+def result(e):
+    h, a = e["score"]
+    if h == a:
+        return f"{h}–{a}, tirs au but"
+    return f"{h}–{a}, modèle : " + ("bon" if (e["p"] > .5) == (h > a) else "raté")
+
+
+def absent(names):
+    return ", ".join(f"{escape(n)} ({escape(str(pos or ''))}, {state})" for n, pos, state in names) or "aucun signalé"
+
+
+def basket_days(season):
+    """Prochains matchs et derniers résultats, par jour."""
+    teams = {k: NBA.get(v, v) for k, v in season["teams"].items()}
+    coming, done = {}, {}
+    for line in season.get("next", []):
+        _, _, start, home, away = line.split("|")
+        t = when(start)
+        coming.setdefault(t.date(), []).append((t, teams.get(home, "?"), teams.get(away, "?")))
+    last = sorted({r.split("|")[1] for r in season["rows"]})[-2:]
+    for line in season["rows"]:
+        _, day, home, away, hp, ap, periods, *_ = line.split("|")
+        if day in last:
+            done.setdefault(day, []).append((teams.get(home, "?"), teams.get(away, "?"), int(hp), int(ap), int(periods) > 4))
+    return {k: sorted(v) for k, v in sorted(coming.items())}, dict(sorted(done.items(), reverse=True))

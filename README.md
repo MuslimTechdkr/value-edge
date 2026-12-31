@@ -45,7 +45,8 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 - Seules les ligues ayant réussi l'examen final 2025/26 sont analysées : Premier League et Ligue 1.
 - Une analyse peut être mise à jour jusqu'à cinq minutes avant le coup d'envoi, avec les résultats des jours précédents. Ensuite elle est figée. Une analyse manquée n'est jamais ajoutée après coup. Un match reporté n'est pas compté.
 - `performance.py` compare chaque analyse au résultat, réussites et échecs. Aucune comparaison avec les cotes, aucun conseil de mise.
-- `combos.py` construit le combiné du jour et le cascadeur avec les favoris du modèle, les fige avant leur premier match et les compte dans le bilan. Ajoutés le 31/12/2026 à la demande du propriétaire.
+- `combos.py` construit le combiné du jour et le cascadeur avec les favoris des modèles de football et de NHL (pas la NBA tant que son essai n'est pas réussi), les fige avant leur premier match et les compte dans le bilan. Ajoutés le 31/12/2026 à la demande du propriétaire.
+- `nhl_live.py` enregistre les analyses NHL du jour (modèle figé `nhl_model.py`, [examen](EXAMEN_NHL.md)) toutes les trois heures entre 9 h et 23 h, avec les absents et la chance selon le bookmaker affichés à côté. Fichier privé `history/nhl/live-2026.json`. `sports.py` met en forme les pages Basket et Hockey.
 - Le modèle est à ne pas modifier : tout changement exigerait un nouvel examen sur une saison jamais utilisée.
 
 ### Lot 3A (proposition)

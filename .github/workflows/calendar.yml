@@ -83,3 +83,34 @@ jobs:
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E nba_live.py
+  nhl:
+    needs: [collecte, nba]
+    if: ${{ !cancelled() && github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.VALUE_EDGE_COLLECTION_ENABLED == 'true' }}
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Vérifier si un relevé NHL est utile
+        id: nhl
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E nhl_live.py verifier
+      - name: Installer le lecteur de fichiers
+        if: steps.nhl.outputs.due == 'true'
+        run: python -m pip install --quiet pyarrow==21.0.0
+      - name: Enregistrer les analyses NHL avant match
+        if: steps.nhl.outputs.due == 'true'
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E nhl_live.py
+      - name: Refaire les combinés avec le hockey
+        if: steps.nhl.outputs.due == 'true'
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E predict.py
