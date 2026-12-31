@@ -66,6 +66,8 @@ def why_missing(ledger, item):
     if not ledger or not ledger["leagues"]:
         return "Analyse non disponible pour le moment."
     if not is_open(ledger, item["code"]):
+        if ledger["leagues"].get(item["code"], {}).get("exam") == "rate":
+            return "Pas d'analyse : le modèle a raté son examen sur ce championnat."
         return "Pas d'analyse : le modèle n'a pas été testé sur ce championnat."
     return "Pas d'analyse enregistrée avant ce match. Elle n'est jamais ajoutée après coup."
 

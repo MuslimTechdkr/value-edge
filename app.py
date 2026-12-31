@@ -153,8 +153,7 @@ def tile(item):
         kind, number = "net" if journal.strong(e) else "simple", str(perf.percents(e["probs"])[best])
         if best == 1:
             status += ", nul favori"
-    if not e:
-        status += " " + LEAGUES[item["code"]]
+    status += " " + LEAGUES[item["code"]]
     text = f"*{journal.plain(status)}* {teams}" + (f" `{number}`" if number else "")
     if st.button(text, key=f"{kind}-{item['id']}", width="stretch"):
         details(item, info)
@@ -212,8 +211,9 @@ with agenda:
             small("Le chiffre est la chance, en %, de l'équipe en gras. En rouge à partir de 50.")
         small(perf.WARNING)
     elif show or not ahead:
-        st.html("""<div class="j-box"><b>Pas d'analyse fiable ce jour.</b> Le modèle couvre seulement
-            la Premier League et la Ligue 1.</div>""")
+        names = [LEAGUES[c] for c in LEAGUES if perf.is_open(ledger, c)]
+        st.html(f"""<div class="j-box"><b>Pas d'analyse fiable ce jour.</b>
+            {txt("Championnats analysés : " + ", ".join(names) + ".") if names else ""}</div>""")
     others = [m for m in show if m not in analysed]
     if others:
         section("Ailleurs, sans analyse" if analysed else "Les matchs")
@@ -242,11 +242,14 @@ with record:
     exam = perf.exam(ledger)
     if not exam:
         small("Résultats de l'examen non disponibles.")
-    for code, x in exam:
-        section(f"{LEAGUES[code]} 2025/26 : examen {'réussi' if x['passed'] else 'raté'}")
-        st.html(f"""<div class="j-two"><div><span class="j-num j-red">{perf.rate(x['hits'], x['n']).replace(' ', journal.NB)}</span>bons résultats du modèle sur {x['n']} matchs</div>
-            <div><span class="j-num">{perf.rate(x['ref_hits'], x['n']).replace(' ', journal.NB)}</span>sans modèle, en choisissant l'issue la plus fréquente</div></div>""")
-    small("Examen passé une seule fois, sur une saison jamais utilisée pour régler le modèle. "
+    for passed, title in ((True, "Examen réussi"), (False, "Examen raté, donc pas d'analyse")):
+        lines = "".join(row(f"{LEAGUES[code]} {x['season']}", f"{perf.rate(x['hits'], x['n'])} contre {perf.rate(x['ref_hits'], x['n'])}".replace(" %", journal.NB + "%"))
+                        for code, x in exam if x["passed"] is passed)
+        if lines:
+            section(title)
+            st.html(lines)
+    small("Premier chiffre : bons résultats du modèle. Second : sans modèle, en choisissant toujours l'issue la plus fréquente. "
+          "Examen passé une seule fois par championnat, sur une saison jamais utilisée pour régler le modèle. "
           "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers : la comparaison n'a pas été faite.")
 with leagues:
     lines = ""
@@ -259,6 +262,8 @@ with leagues:
             state = "Archive du " + instant(entry.get("read"))
         if perf.is_open(ledger, code):
             state += ", analysé"
+        elif ledger and ledger["leagues"].get(code, {}).get("exam") == "rate":
+            state += ", examen raté"
         lines += row(name, state)
     st.html(lines)
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. Seules les dates confirmées sont affichées en Süper Lig.")
@@ -267,9 +272,9 @@ with method:
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les 2 heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.markdown("**Comment lire une analyse**")
-    st.write("Pour la Premier League et la Ligue 1, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
+    st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
-    st.write("Les autres championnats n’ont pas été testés : seul leur calendrier est affiché. Aucun combiné ni conseil de mise n’est proposé.")
+    st.write("Les autres championnats ont raté l’examen ou manquent de données : seul leur calendrier est affiché. Aucun combiné ni conseil de mise n’est proposé.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
 if batch:
     small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")

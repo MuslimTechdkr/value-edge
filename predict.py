@@ -14,14 +14,17 @@ from pathlib import Path
 import sys
 
 import final_exam as f
+import leagues_exam as x
 import model3b as b
 from private_store import LATEST_PATH, PREDICTIONS_PATH, StorageError
 from season_store import CURRENT, season_path
 
 SEASON_START, SEASON_END = date(2026, 7, 1), date(2027, 7, 1)
 MARGIN = timedelta(minutes=5)  # aucune écriture à l'approche du coup d'envoi
-SEASON_FILES = {c: season_path(c, CURRENT) for c in f.COUNTS}
-READS = f.READ_PATHS | set(SEASON_FILES.values()) | {LATEST_PATH, PREDICTIONS_PATH}
+MORE = tuple(x.OPEN)  # ligues du second examen dont la saison 2026/27 est suivie ; Brésil : saison terminée
+SEASON_FILES = {c: season_path(c, CURRENT) for c in (*f.COUNTS, *MORE)}
+READS = f.READ_PATHS | set(SEASON_FILES.values()) | {x.FILES[c] for c in MORE} | {
+    x.REPORT, LATEST_PATH, PREDICTIONS_PATH}
 LOCKED = ("day", "kickoff", "home", "away", "probs", "ref", "goals", "computed", "results_until")
 
 
@@ -60,6 +63,32 @@ def passed_leagues(report):
     need(isinstance(report, dict) and report.get("model") == "P0"
          and report.get("model_sha256") == f.MODEL_SHA, "Rapport d'examen absent ou différent.")
     return [c for c in f.COUNTS if report["leagues"][c]["passed"] is True]
+
+
+def league_results(report):
+    """Second examen : même modèle, et données identiques à celles figées avant le calcul."""
+    if report is None:
+        return {}
+    need(report.get("model") == "P0" and report.get("model_sha256") == f.MODEL_SHA
+         and report.get("inputs") == x.SHA and set(report["leagues"]) == set(x.SEASONS),
+         "Rapport des autres ligues différent.")
+    return report["leagues"]
+
+
+def more_league(store, code, latest, matches, at):
+    """Une ligue du second examen. Les clubs portent directement leur identifiant officiel."""
+    data, _ = store.read(SEASON_FILES[code])
+    need(isinstance(data, dict) and data.get("season") == CURRENT and data.get("league") == code,
+         "Résultats de la saison absents.")
+    frozen, _ = store.read(x.FILES[code])
+    history = x.load(code, frozen)
+    clubs = {k: k for k in data["teams"]}
+    before = {k for m in history if m.season == x.SEASONS[code][-1] for k in (m.home, m.away)}
+    need(len(clubs) == x.TEAMS[code] and len(before & set(clubs)) >= len(clubs) - 4, "Clubs non reconnus.")
+    current = played(data, clubs, at)
+    update_matches(matches, code, latest["leagues"][code], data, history + current, clubs, at)
+    last = max((m.day for m in current), default=None)
+    return {"open": True, "results": len(current), "results_until": last.isoformat() if last else None}
 
 
 def club_ids(code, data, manifest, registry):
@@ -188,12 +217,14 @@ def exam_summary(report, history, finals):
         rows = f.replay(history[code], finals[code])
         hits = {k: sum(max(range(3), key=lambda i: p[k][i]) == m.outcome for m, p in rows)
                 for k in ("poisson", "frequences")}
-        x = report["leagues"][code]
-        out[code] = {"season": f.SEASON, "n": x["n"], "passed": x["passed"],
-                     "hits": hits["poisson"], "ref_hits": hits["frequences"],
-                     "log_loss": round(x["P0"]["log_loss"], 4),
-                     "ref_log_loss": round(x["baseline"]["log_loss"], 4)}
+        out[code] = exam_line({**report["leagues"][code], "season": f.SEASON,
+                               "hits": hits["poisson"], "ref_hits": hits["frequences"]})
     return out
+
+
+def exam_line(r):
+    return {**{k: r[k] for k in ("season", "n", "passed", "hits", "ref_hits")},
+            "log_loss": round(r["P0"]["log_loss"], 4), "ref_log_loss": round(r["baseline"]["log_loss"], 4)}
 
 
 def run(store, at):
@@ -226,18 +257,32 @@ def run(store, at):
                          "results_until": max((m.day for m in current), default=None)}
         if leagues[code]["results_until"]:
             leagues[code]["results_until"] = leagues[code]["results_until"].isoformat()
+    others, trouble = league_results(store.read(x.REPORT)[0]), []
+    for code, r in others.items():
+        if not r["passed"] or code not in MORE:
+            leagues[code] = {"open": False, "exam": "reussi" if r["passed"] else "rate"}
+            continue
+        kept = copy.deepcopy(ledger["matches"])
+        try:
+            leagues[code] = more_league(store, code, latest, ledger["matches"], at)
+        except (PredictionError, f.ExamError, b.ValidationError, KeyError, TypeError, ValueError):
+            # Une ligue en défaut garde ses analyses telles quelles et ne bloque pas les autres.
+            ledger["matches"] = kept
+            leagues[code] = {"open": True, "waiting": True}
+            trouble.append(code)
     check_locked(before, ledger["matches"], at)
     ledger.update(model="P0", model_sha256=f.MODEL_SHA, updated=at.isoformat(), leagues=leagues,
-                  exam=exam_summary(report, history, finals))
+                  exam={**exam_summary(report, history, finals), **{c: exam_line(r) for c, r in others.items()}})
     store.write_ledger(ledger, sha)
+    return trouble
 
 
 def main():
     try:
-        run(PredictionStore(os.environ.pop("VALUE_EDGE_DATA_TOKEN", "").strip()),
+        trouble = run(PredictionStore(os.environ.pop("VALUE_EDGE_DATA_TOKEN", "").strip()),
             datetime.now(timezone.utc).replace(microsecond=0))
-        print("Analyses privées enregistrées.")
-        return 0
+        print("Analyses privées enregistrées." + (" Ligue non mise à jour : " + ", ".join(trouble) if trouble else ""))
+        return 1 if trouble else 0
     except (PredictionError, f.ExamError, b.ValidationError, StorageError) as exc:
         print("Analyses non mises à jour. " + str(exc))
         return 1
