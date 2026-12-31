@@ -37,7 +37,7 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 
 ## Site
 
-`app.py` (pages), `journal.py` (titres et noms courts), `style.css` (design « Journal »), `static/` (polices Saira Extra Condensed et Libre Franklin, licence OFL). Le titre du jour vient toujours de l'analyse enregistrée la plus nette.
+`app.py` (pages), `journal.py` (noms courts), `style.css` (design « Terrain »), `static/` (police Overpass, licence OFL). Les équipes des deux combinés du jour sont placées sur un terrain, celles du combiné du jour en jaune. Les favoris de la NBA et de la NHL sont placés sur un parquet et une patinoire.
 
 ## Analyses
 
