@@ -70,6 +70,20 @@ class CombosTests(unittest.TestCase):
         self.assertEqual(led["combos"]["2027-01-02"]["jour"]["state"], "annule")
         self.assertEqual(c.record(led, "jour"), (0, 0))
 
+    def test_hockey_joins_football(self):
+        kick = (AT + timedelta(hours=14)).isoformat()
+        game = {"day": "2027-01-02", "start": kick, "home": "OTT", "away": "PIT", "p": .3, "state": "avant", "score": None}
+        for score, state in (([1, 2], "gagne"), ([2, 1], "perdu"), ([2, 2], "perdu"), (None, "fige")):
+            led, nhl = book(entry(1, .7)), {"9": dict(game)}
+            c.update(led, AT, nhl, {"OTT": "Ottawa", "PIT": "Pittsburgh"})
+            legs = led["combos"]["2027-01-02"]["jour"]["legs"]
+            self.assertEqual([(x["code"], x["pick"]) for x in legs], [("PL", 0), ("NHL", 2)])
+            self.assertEqual(legs[1]["p"], round(.7 * (1 - c.SHOOTOUT), 4))
+            led["matches"]["fd:1"].update(state="termine", result=[1, 0])
+            nhl["9"].update(state="termine" if score else "fige", score=score)
+            c.update(led, AT + timedelta(hours=20), nhl, {"OTT": "Ottawa", "PIT": "Pittsburgh"})
+            self.assertEqual(led["combos"]["2027-01-02"]["jour"]["state"], state)
+
     def test_barrier(self):
         led = book(entry(1, .7), entry(2, .65))
         c.update(led, AT)

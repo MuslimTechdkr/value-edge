@@ -24,7 +24,7 @@
 
 /* Onglets : une seule barre noire, quatre parts égales. */
 [data-baseweb="tab-list"] {background: #1a1213; gap: 0}
-[data-baseweb="tab-list"] button {flex: 1; height: 48px; justify-content: center; padding: 0 2px}
+[data-baseweb="tab-list"] button {flex: 1; height: 48px; justify-content: center; padding: 0 2px; min-width: 0}
 [data-baseweb="tab-list"] button p {color: #fff; font-size: 15px}
 [data-baseweb="tab-list"] button[aria-selected="true"] {background: #fff}
 [data-baseweb="tab-list"] button[aria-selected="true"] p {color: #1a1213; font-weight: 700}
@@ -52,3 +52,4 @@
 .j-pick span:last-child { text-align: left; flex: 1 1 62%; }
 .j-pick span:first-child { flex: 0 0 34%; }
 .j-gap { height: 1rem; }
+.j-when {margin: 6px 0 2px; font-weight: 700; color: #1a1213}

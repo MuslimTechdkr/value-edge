@@ -42,8 +42,9 @@ def nhl_goalies_path(season):
 
 
 NHL_REPORT = "history/nhl/report.json"
+NHL_LIVE = "history/nhl/live-2026.json"
 NHL_CLAIM, NHL_EXAM = "history/nhl/exam-claim.json", "history/nhl/exam-report.json"
-NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT, NHL_CLAIM, NHL_EXAM}
+NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT, NHL_CLAIM, NHL_EXAM, NHL_LIVE}
 
 
 XG_LEAGUES = {"PL": ("England", "Premier League"), "FL1": ("France", "Ligue 1"), "PD": ("Spain", "La Liga"),
@@ -198,3 +199,17 @@ def read_predictions_for_app(token):
     """Lecture seule du registre des analyses."""
     return PrivateStore(token)._read(PREDICTIONS_PATH)[0] if token else None
 
+
+def read_hockey_for_app(token):
+    """Lecture seule des analyses NHL."""
+    return PrivateStore(token)._read(NHL_LIVE)[0] if token else None
+
+
+def read_basket_for_app(token):
+    """Lecture seule : matchs NBA, et nombre de prévisions de l'essai, jamais leur contenu."""
+    if not token:
+        return None
+    store = PrivateStore(token)
+    season, trial = store._read(nba_path(2026))[0], store._read(NBA_FORECASTS)[0] or {}
+    done = sum(e["state"] == "termine" for e in trial.get("games", {}).values())
+    return {"season": season, "done": done, "target": trial.get("target", 300), "updated": trial.get("updated")}

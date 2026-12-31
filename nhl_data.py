@@ -5,7 +5,7 @@ Seuls les fichiers proposés sur https://moneypuck.com/data.htm sont télécharg
 """
 from collections import Counter
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import io
 import os
 import sys
@@ -22,6 +22,7 @@ GOALIES_URL = "https://peter-tanner.com/moneypuck/downloads/seasonPlayersSummary
 SEASONS = tuple(range(2018, 2027))  # année de début
 CURRENT = 2026
 LIMIT = 700_000_000
+COLUMNS = "id|jour|domicile|exterieur|buts_dom|buts_ext|xg_dom|xg_ext|tirs_dom|tirs_ext|duree|phase_finale"
 TEAM_COLUMNS = {"team", "opposingTeam", "season", "gameId", "gameDate", "home_or_away", "situation", "iceTime",
                 "xGoalsFor", "xGoalsAgainst", "goalsFor", "goalsAgainst", "shotsOnGoalFor", "shotsOnGoalAgainst",
                 "playoffGame"}
@@ -125,14 +126,27 @@ def run(store, get=download):
             "games": len(rows), "playoffs": sum(p[11] == "1" for p in parts), "ties": sum(p[4] == p[5] for p in parts),
             "teams": len(Counter(p[2] for p in parts)), "without_goalie": sum(p[0] not in known for p in parts),
             "first": parts[0][1], "last": parts[-1][1]}
-        save(store, nhl_path(season), {"source": SOURCE, "season": season, "columns":
-             "id|jour|domicile|exterieur|buts_dom|buts_ext|xg_dom|xg_ext|tirs_dom|tirs_ext|duree|phase_finale",
-             "rows": rows}, season)
+        save(store, nhl_path(season), {"source": SOURCE, "season": season, "columns": COLUMNS, "rows": rows}, season)
         save(store, nhl_goalies_path(season), {"source": SOURCE, "season": season, "columns":
              "match|equipe|gardien|temps|xg_contre|buts_contre", "rows": nets}, season)
     _, sha = store.read_nhl(NHL_REPORT)
     store.write_nhl(NHL_REPORT, report, sha)
     return report
+
+
+def run_current(store, at, get=download):
+    """Résultats de la saison en cours, relus seulement s'ils ont plus de cinq heures."""
+    path = nhl_path(CURRENT)
+    old, sha = store.read_nhl(path)
+    if old and "read_at" in old and at - datetime.fromisoformat(old["read_at"]) < timedelta(hours=5):
+        return
+    with get(TEAMS_URL) as raw:
+        rows = games(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))[CURRENT]
+    rows = sorted(rows.values(), key=lambda r: (r.split("|")[1], r))
+    known = {r.split("|")[0] for r in rows}
+    if not rows or old and not {r.split("|")[0] for r in old["rows"]} <= known:
+        raise NhlError("Résultats précédents absents, ancien relevé conservé.")
+    store.write_nhl(path, {"source": SOURCE, "season": CURRENT, "read_at": at.isoformat(), "columns": COLUMNS, "rows": rows}, sha)
 
 
 def main():
