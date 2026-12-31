@@ -18,6 +18,12 @@ PROBE_PATH = "history/football-data.org/probe-leagues.json"
 SEASON_PATHS = {season_path(c, s) for c in CODES for s in (CURRENT, PRIOR)} | {season_path(c, s) for c, s in BACKFILL} | {PROBE_PATH}
 LEAGUE_PATHS = {f"history/leagues/{c}.json" for c in {*CODES, *(c for c, _ in BACKFILL)} - {"PL", "FL1"}} | {
     "history/leagues/exam-claim.json", "history/leagues/exam-report.json"}
+NBA_REPORT = "history/nba/report.json"
+NBA_PATHS = {f"history/nba/{y}.json" for y in range(2018, 2027)} | {NBA_REPORT}
+
+
+def nba_path(season):
+    return f"history/nba/{season}.json"
 
 
 class StorageError(Exception):
@@ -68,7 +74,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -100,6 +106,16 @@ class PrivateStore:
         if path not in SEASON_PATHS:
             raise StorageError("Saison non autorisée")
         self._write(path, batch, previous_sha, "Actualiser les résultats privés")
+
+    def read_nba(self, path):
+        if path not in NBA_PATHS:
+            raise StorageError("Fichier NBA non autorisé")
+        return self._read(path)
+
+    def write_nba(self, path, batch, previous_sha):
+        if path not in NBA_PATHS:
+            raise StorageError("Fichier NBA non autorisé")
+        self._write(path, batch, previous_sha, "Relevé NBA privé")
 
     def write_latest(self, batch, previous_sha):
         self._write(LATEST_PATH, batch, previous_sha, "Actualiser le calendrier privé")
