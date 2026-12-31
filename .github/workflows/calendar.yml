@@ -1,8 +1,9 @@
 name: Value Edge - Tests et calendrier
 on:
-  # UTC = Africa/Dakar. Éviter la minute 00, souvent chargée.
+  # Toutes les 6 h : 00 h 07, 06 h 07, 12 h 07 et 18 h 07. UTC = Africa/Dakar.
+  # Éviter la minute 00, souvent chargée.
   schedule:
-    - cron: '7 6 * * *'
+    - cron: '7 */6 * * *'
   pull_request:
     branches: [main]
   workflow_dispatch:

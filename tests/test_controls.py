@@ -91,10 +91,10 @@ class Controls(unittest.TestCase):
         client.read.assert_not_called()
         self.assertEqual(c.cached_leagues(), sample()["leagues"])
 
-    def test_new_date_or_six_hours_expires(self):
+    def test_new_date_or_three_hours_expires(self):
         old = sample()["leagues"]["FL1"]
-        self.assertTrue(c.fresh(old, AT+timedelta(hours=5)))
-        self.assertFalse(c.fresh(old, AT+timedelta(hours=6)))
+        self.assertTrue(c.fresh(old, AT+timedelta(hours=2)))
+        self.assertFalse(c.fresh(old, AT+timedelta(hours=3)))
         self.assertFalse(c.fresh(old, AT+timedelta(days=1)))
         self.assertFalse(c.fresh(dict(old,stale=True),AT))
 

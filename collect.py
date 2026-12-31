@@ -1,4 +1,4 @@
-"""Calendrier privé. Exécution quotidienne ou à la demande dans GitHub Actions uniquement."""
+"""Calendrier privé. Exécution toutes les six heures ou à la demande dans GitHub Actions uniquement."""
 import csv
 import json
 import os
@@ -228,12 +228,17 @@ def cached_leagues():
         raise FeedError("Cache illisible, fichier conservé") from None
 
 
+# Inférieur aux 6 h entre deux lancements : un lancement retardé par GitHub
+# ne doit pas faire sauter la mise à jour suivante.
+REUSE = timedelta(hours=3)
+
+
 def fresh(entry, at):
     read = stamp(entry.get("read"))
     return bool(read and entry.get("state") in ("Calendrier reçu", "Intersaison")
                 and not entry.get("stale") and not entry.get("rank_error")
                 and read.date() == at.date()
-                and timedelta(0) <= at-read < timedelta(hours=6)
+                and timedelta(0) <= at-read < REUSE
                 and (at.hour < 6 or read.hour >= 6))
 
 

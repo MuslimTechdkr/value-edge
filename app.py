@@ -198,7 +198,7 @@ with leagues:
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. Seules les dates confirmées sont affichées en Süper Lig.")
 with method:
     st.markdown("**Comment lire le calendrier**")
-    st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, vers 6 h à Dakar. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
+    st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les 6 heures (vers 0 h, 6 h, 12 h et 18 h à Dakar). Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.write("Les probabilités, l’indice de confiance et la sélection des matchs restent désactivés jusqu’aux tests historiques par championnat.")
     st.caption("18+ · Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
