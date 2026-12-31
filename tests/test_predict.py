@@ -230,6 +230,15 @@ class DisplayTests(unittest.TestCase):
         app.button[0].click().run()
         self.assertFalse(app.exception)
 
+    def test_new_token_is_used_immediately(self):
+        seen = []
+        with patch("private_store.read_for_app", side_effect=lambda t: seen.append(t)), \
+                patch("private_store.read_predictions_for_app", return_value=None):
+            for token in ("", "github_pat_nouveau", "github_pat_nouveau"):
+                with patch.dict("os.environ", {"VALUE_EDGE_READ_TOKEN": token}):
+                    self.assertFalse(AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run().exception)
+        self.assertEqual(seen, ["", "github_pat_nouveau"])
+
     def test_calendar_survives_missing_or_broken_analyses(self):
         kick = c.now().replace(hour=23, minute=59)
         for book in (None, {"schema": 1, "matches": {"x": {}}}, OSError("panne")):

@@ -11,7 +11,7 @@ st.set_page_config(page_title="Value Edge · Football", page_icon="⚽", layout=
 st.html("""
 <style>
 [data-testid="stHeader"] {background:transparent; height:0;}
-.block-container {padding-top:2.35rem;max-width:850px;padding-bottom:2rem}
+.block-container {padding-top:4rem;max-width:850px;padding-bottom:2rem}
 [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {gap:.8rem}
 .ve-brand,.ve-row,.ve-head,.ve-pair {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ve-brand {margin:0 0 5px;font-weight:850;letter-spacing:-.8px;font-size:1.3rem}
@@ -47,7 +47,7 @@ overflow:hidden;padding:24px;border-radius:21px;isolation:isolate}
 .ve-stats>div {background:white;border:1px solid #dce8e2;border-radius:14px;padding:13px 14px;font-size:.76rem;color:#536d64;line-height:1.4}
 .ve-stats b {display:block;font-size:1.5rem;letter-spacing:-.04em;color:#0b3a30;line-height:1.25}
 @media (max-width:550px){
-.block-container{padding:1.7rem 1rem 2rem}
+.block-container{padding:3.9rem 1rem 5rem}
 .ve-hero {padding:20px 16px}.ve-hero svg {right:-80px;opacity:.42}
 .ve-pair>div{font-size:.93rem}.ve-head{font-size:.7rem}
 }
@@ -73,10 +73,14 @@ def instant(value):
 
 
 @st.cache_data(ttl=300, show_spinner="Lecture du calendrier…")
-def stored(kind):
+def remembered(kind, token):
     """Cinq minutes de mémoire : un filtre touché ne relance pas de lecture privée."""
-    read = read_for_app if kind == "calendrier" else read_predictions_for_app
-    return read(os.getenv("VALUE_EDGE_READ_TOKEN", ""))
+    return (read_for_app if kind == "calendrier" else read_predictions_for_app)(token)
+
+
+def stored(kind):
+    # Le jeton fait partie de la clé : l'ajouter ou le changer agit immédiatement.
+    return remembered(kind, os.getenv("VALUE_EDGE_READ_TOKEN", "").strip())
 
 
 def read_analyses():
