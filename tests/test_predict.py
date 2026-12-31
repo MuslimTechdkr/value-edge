@@ -225,7 +225,7 @@ class DisplayTests(unittest.TestCase):
         app = self.page([self.item(kick)], ledger({"fd:9": entry}))
         self.assertFalse(app.exception)
         html = self.text(app)
-        self.assertIn("60 %", html)
+        self.assertIn("Club &lt;A&gt; à 60\u00a0% contre Club B", html)
         self.assertNotIn("Club <A>", html)
         app.button[0].click().run()
         self.assertFalse(app.exception)
