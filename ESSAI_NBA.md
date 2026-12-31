@@ -18,4 +18,7 @@ Ces matchs ne peuvent plus servir à juger le modèle. Le nouvel essai porte uni
 - Un match reporté après avoir été figé ne compte pas.
 - Verdict unique sur les 300 premiers matchs terminés, avec les trois conditions de `EXAMEN_NBA.md`.
 - Le modèle ne change pas pendant l'essai : son empreinte est vérifiée à chaque passage.
-- Aucun résultat partiel ne sert à modifier le modèle. Rien n'apparaît sur le site avant une réussite.
+- Aucun résultat partiel ne sert à modifier le modèle.
+- Modifié le 31 décembre 2026, avant le premier match compté, à la demande du propriétaire : les prévisions sont
+  affichées sur le site avec la mention « à l'essai », dès les matchs du 31 décembre. Ceux-ci ne comptent pas
+  dans l'essai. La NBA n'entre pas dans les combinés avant une réussite.

@@ -206,6 +206,16 @@ def show_combos(day):
           "Ce n'est pas un conseil de pari.")
 
 
+def duel(kicker, home, away, p):
+    """Un match à deux issues : heure, chances et équipes. Rend les noms insécables."""
+    home, away = sports.NB.join(home.split()), sports.NB.join(away.split())
+    parts, best = sports.percents(p), 0 if p >= .5 else 1
+    cells = "".join(f'<div><span class="j-num{" j-red" if i == best and parts[i] >= 60 else ""}">{parts[i]}{sports.NB}%</span>'
+                    f'{"<b>" if i == best else ""}{txt(n)}{"</b>" if i == best else ""}</div>' for i, n in enumerate((home, away)))
+    st.html(f'<div class="j-kicker j-when">{kicker}</div><div class="j-two">{cells}</div>')
+    return home, away
+
+
 batch, issue = read_batch()
 ledger = read_analyses()
 coverage = batch["leagues"] if batch else {}
@@ -283,22 +293,27 @@ with agenda:
         small("Süper Lig : " + EMPTY_TR.lower() + ".")
 with basket:
     nba = read_other("basket")
-    st.html(f"""<div class="j-box"><b>Pas encore d'analyse NBA.</b> Le modèle a raté son examen : il était trop sûr de lui.
-        Une version corrigée est testée en secret sur les vrais matchs : {nba['done'] if nba else 0} terminés
-        sur {nba['target'] if nba else 300}. Ses prévisions s'afficheront seulement si elle réussit.</div>""")
+    st.html("""<div class="j-box"><b>Modèle à l'essai.</b> Il a raté son premier examen : 63 bons résultats sur 100, contre 51 sans modèle,
+        mais des chances souvent trop hautes. Un « 80 % » vaut moins que 80 %. Verdict du nouvel essai après 300 matchs, vers mi-février.</div>""")
     try:
-        coming, done = sports.basket_days(nba["season"])
+        coming, done = sports.basket_days(nba)
     except (KeyError, TypeError, ValueError, AttributeError):
-        coming, done = {}, {}
-        small("Calendrier NBA non disponible.")
+        nba, coming, done = None, {}, {}
+        small("Matchs NBA non disponibles.")
     for day, games in coming.items():
-        section("Cette nuit et ce soir" if day == TODAY else label(day))
-        st.html("".join(row(f"{h} – {a}", t.strftime("%H:%M")) for t, h, a in games))
+        section("Aujourd’hui, " + label(day).lower() if day == TODAY else label(day))
+        for t, h, a, p in games:
+            if p is not None:
+                duel(t.strftime("%H:%M") + (", commencé" if t <= now() else ""), h, a, p)
+        plain = "".join(row(f"{h} – {a}", t.strftime("%H:%M")) for t, h, a, p in games if p is None)
+        if plain:
+            st.html(plain)
     for day, games in done.items():
         section("Résultats, " + label(date.fromisoformat(day)).lower())
-        st.html("".join(row(f"{h} – {a}", f"{x}–{y}" + (" après prolongation" if more else "")) for h, a, x, y, more in games))
+        st.html("".join(row(f"{h} – {a}", sports.basket_result(x, y, more, p)) for h, a, x, y, more, p in games))
     if nba:
-        small("Heures de Dakar. Les résultats sont classés par jour américain. Source : BALLDONTLIE. Dernier relevé : " + instant(nba["season"].get("retrieved_at")) + ".")
+        small("Prévisions calculées le jour du match, avec les absents connus. Heures de Dakar, résultats classés par jour américain. Ce n'est pas un conseil de pari.")
+        small("Sources : BALLDONTLIE (matchs), SportsDataverse, CC BY 4.0, d'après ESPN (joueurs, absents). Dernier relevé : " + instant(nba["season"].get("retrieved_at")) + ".")
 with hockey:
     nhl = read_other("hockey", sports.checked_hockey)
     coming, done = sports.hockey_days(nhl)
@@ -309,11 +324,8 @@ with hockey:
     for day, games in coming.items():
         section(("Aujourd’hui, " if day == TODAY else "") + (label(day).lower() if day == TODAY else label(day)))
         for e in games:
-            home, away = sports.NB.join(NHL[e["home"]].split()), sports.NB.join(NHL[e["away"]].split())
-            parts, best = sports.percents(e["p"]), 0 if e["p"] >= .5 else 1
-            cells = "".join(f'<div><span class="j-num{" j-red" if i == best and parts[i] >= 60 else ""}">{parts[i]}{sports.NB}%</span>'
-                            f'{"<b>" if i == best else ""}{txt(n)}{"</b>" if i == best else ""}</div>' for i, n in enumerate((home, away)))
-            st.html(f'<div class="j-kicker j-when">{sports.when(e["start"]).strftime("%H:%M")}{", commencé" if e["state"] == "fige" else ""}</div><div class="j-two">{cells}</div>')
+            home, away = duel(sports.when(e["start"]).strftime("%H:%M") + (", commencé" if e["state"] == "fige" else ""),
+                              NHL[e["home"]], NHL[e["away"]], e["p"])
             with st.expander("Bookmaker et absents"):
                 b = sports.percents(e["book"]) if e.get("book") else None
                 st.html(row("Selon le bookmaker", f"{home} {b[0]} %, {away} {b[1]} %" if b else ND)
@@ -343,6 +355,9 @@ with record:
     section("Hockey, en direct")
     st.html(row("Bons résultats du modèle", f"{tally['hits']} sur {tally['n']}" if tally["n"] else "aucun match terminé")
             + (row(f"Bookmaker, mêmes {tally['both']} matchs", f"{tally['book']} contre {tally['same']} pour le modèle") if tally["both"] else ""))
+    good, total = sports.basket_record(nba)
+    section("Basket à l'essai, en direct")
+    st.html(row("Bons résultats du modèle", f"{good} sur {total}" if total else "aucun match terminé"))
     section("Combinés, en direct")
     for kind, name in combos.KINDS.items():
         won, total = combos.record(ledger, kind)
@@ -352,7 +367,7 @@ with record:
     exam = perf.exam(ledger)
     if not exam:
         small("Résultats de l'examen non disponibles.")
-    for passed, title in ((True, "Examen réussi"), (False, "Examen raté, donc pas d'analyse")):
+    for passed, title in ((True, "Examen réussi"), (False, "Examen raté")):
         lines = "".join(row(f"{LEAGUES[code]} {x['season']}", f"{perf.rate(x['hits'], x['n'])} contre {perf.rate(x['ref_hits'], x['n'])}".replace(" %", journal.NB + "%"))
                         for code, x in exam if x["passed"] is passed)
         if passed and nhl:

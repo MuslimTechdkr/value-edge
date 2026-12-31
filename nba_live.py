@@ -1,6 +1,6 @@
 """Essai NBA en conditions réelles : prévisions privées enregistrées avant chaque match, puis un seul verdict.
 
-Règles : ESSAI_NBA.md. Rien n'est affiché sur le site.
+Règles : ESSAI_NBA.md. Les prévisions sont affichées sur le site avec la mention « à l'essai ».
 """
 import copy
 from datetime import date, datetime, timedelta, timezone
@@ -14,7 +14,8 @@ import nba_model as m
 from nba_data import CURRENT, EAST
 from private_store import NBA_FORECASTS, NBA_INJURIES, PrivateStore, StorageError, nba_path, nba_players_path
 
-START = date(2027, 1, 1)
+START = date(2027, 1, 1)     # premier jour compté dans l'essai
+SHOWN = date(2026, 12, 31)  # premier jour affiché, à la demande du propriétaire
 TARGET = 300
 MARGIN = timedelta(minutes=5)
 EVERY = timedelta(hours=3)
@@ -27,10 +28,10 @@ def model_sha():
 
 
 def due(ledger, at):
-    """Un relevé toutes les trois heures au plus, seulement tant que l'essai n'est pas jugé."""
-    if at.hour not in HOURS or (ledger or {}).get("verdict"):
+    """Un relevé toutes les trois heures au plus. Continue après le verdict : la page Basket en dépend."""
+    if at.hour not in HOURS:
         return False
-    return not ledger or at - datetime.fromisoformat(ledger["updated"]) >= EVERY
+    return not ledger or ledger.get("shown") != SHOWN.isoformat() or at - datetime.fromisoformat(ledger["updated"]) >= EVERY
 
 
 def latest_report(reports, today):
@@ -42,7 +43,7 @@ def latest_report(reports, today):
 def forecast(ledger, current, state, reports, at):
     """Matchs du jour américain, tant que le coup d'envoi n'est pas proche."""
     today = at.astimezone(EAST).date()
-    if today < START or current["late"]:
+    if today < SHOWN or current["late"]:
         return
     seen, report = latest_report(reports, today)
     if seen is None:
@@ -91,10 +92,15 @@ def check_locked(before, after, at):
         x.require(datetime.fromisoformat(e["computed"]) < datetime.fromisoformat(e["start"]), "Prévision trop tardive.")
 
 
+def counted(ledger):
+    return sorted((e["day"], int(k), e) for k, e in ledger["games"].items()
+                  if e["state"] == "termine" and e["day"] >= START.isoformat())
+
+
 def verdict(ledger):
     """Une seule fois, sur les 300 premiers matchs terminés. Les trois conditions de l'examen."""
-    done = sorted((e["day"], int(k), e) for k, e in ledger["games"].items() if e["state"] == "termine")
-    waiting = [e["day"] for e in ledger["games"].values() if e["state"] == "fige"]
+    done = counted(ledger)
+    waiting = [e["day"] for e in ledger["games"].values() if e["state"] == "fige" and e["day"] >= START.isoformat()]
     if ledger["verdict"] or len(done) < TARGET or (waiting and min(waiting) <= done[TARGET - 1][0]):
         return
     ledger["verdict"] = x.judge([(m.Game(CURRENT, date.fromisoformat(d), e["home"], e["away"], *e["score"]), e["p"], e["ref"])
@@ -116,7 +122,7 @@ def run(store, at):
     forecast(ledger, current, m.walk(everything, played)[0], x.reports(store.read_nba(NBA_INJURIES)[0]), at)
     check_locked(before, ledger["games"], at)
     verdict(ledger)
-    ledger["updated"] = at.isoformat()
+    ledger.update(updated=at.isoformat(), shown=SHOWN.isoformat())
     store.write_nba(NBA_FORECASTS, ledger, sha)
 
 

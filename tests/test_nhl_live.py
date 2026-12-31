@@ -140,12 +140,14 @@ class PageTests(unittest.TestCase):
                                  "computed": (now - timedelta(hours=10)).isoformat()}
         season = {"teams": {"1": "Boston Celtics", "2": "Miami Heat"}, "retrieved_at": now.isoformat(),
                   "next": [f"9|{now.date()}|{(now + timedelta(hours=2)).isoformat()}|1|2"], "rows": ["8|2026-12-30|2|1|99|101|5|0|0"]}
-        text = self.page(ledger, {"season": season, "done": 12, "target": 300, "updated": None})
-        for word in ("Ottawa", "65\u00a0%", "tirs au but", "&lt;b&gt;x", "Boston – Miami", "99–101 après prolongation", "12 terminés", "MoneyPuck", "CC BY 4.0"):
+        trial = {"computed": "2026-12-30T10:00:00+00:00", "start": "2026-12-30T20:00:00+00:00"}
+        games = {"9": {**trial, "p": .72, "state": "avant", "score": None}, "8": {**trial, "p": .6, "state": "termine", "score": [99, 101]}}
+        text = self.page(ledger, {"season": season, "games": games, "target": 300, "updated": None})
+        for word in ("Ottawa", "65\u00a0%", "tirs au but", "&lt;b&gt;x", "Boston", "72\u00a0%", "99–101 après prolongation, modèle : raté", "0 sur 1", "à l'essai", "MoneyPuck", "CC BY 4.0"):
             self.assertIn(word, text)
 
     def test_failure_does_not_break_the_site(self):
-        for bad in (None, ValueError("x"), {"schema": 9}, {"season": None, "done": 0, "target": 300}):
+        for bad in (None, ValueError("x"), {"schema": 9}, {"season": None, "games": {}, "target": 300}):
             self.assertIn("Analyses NHL en attente", self.page(bad, bad))
 
     def test_record_without_shootouts(self):
