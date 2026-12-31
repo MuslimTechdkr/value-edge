@@ -5,15 +5,14 @@ import os
 import sys
 import time
 from datetime import datetime, timedelta
-from html import escape
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
+from private_store import PrivateStore, StorageError
 
 ROOT = Path(__file__).resolve().parent
-LATEST = ROOT / 'data/latest.json'
 DAKAR = ZoneInfo("Africa/Dakar")
 with (ROOT / "leagues.csv").open(encoding="utf-8") as stream:
     LEAGUES = {r["code_org"]: r["competition"] for r in csv.DictReader(stream)}
@@ -184,14 +183,12 @@ def visible_turkey(events, at):
                           and trusted_tff(m.get("source"), stamp(m.get("read")), at)])
 
 
-def turkey(day):
+def turkey(day, records=None):
     # Aucune heure déduite d'un fichier incomplet. Seules des affiches validées
     # dans le fichier de confirmations, avec provenance officielle, peuvent être incluses.
-    path = ROOT / "data/turkey_confirmed.json"
     result = {"state": EMPTY_TR, "matches": [], "read": None}
-    if not path.exists():
+    if records is None:
         return result
-    records = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(records, list):
         raise FeedError("Format turc invalide")
     for r in records:
@@ -216,16 +213,33 @@ def turkey(day):
     return result
 
 
-def cached_leagues():
-    if not LATEST.exists():
-        return {}
+def validate_snapshot(batch):
+    """Contrat vérifié en mémoire, avant tout enregistrement (sans afficher le lot)."""
     try:
-        saved = json.loads(LATEST.read_text(encoding="utf-8"))
-        if set(saved["leagues"]) != set(LEAGUES):
-            raise FeedError("Cache incomplet, vérifier le dernier lot")
-        return saved["leagues"]
-    except (KeyError, TypeError, OSError, ValueError):
-        raise FeedError("Cache illisible, fichier conservé") from None
+        day = stamp(batch["created"]).date()
+        if (batch["day"] != day.isoformat() or set(batch["leagues"]) != set(LEAGUES)
+                or type(batch["requests"]) is not int or not 0 <= batch["requests"] <= 23
+                or not isinstance(batch["warnings"], list)):
+            raise ValueError
+        seen = set()
+        for code, entry in batch["leagues"].items():
+            if not isinstance(entry["matches"], list):
+                raise ValueError
+            origin = stamp(entry["read"]).date() if entry.get("stale") else day
+            for event in entry["matches"]:
+                if (event["code"] != code or event["id"] in seen
+                        or not origin.isoformat() <= event["day"] < (origin+timedelta(days=7)).isoformat()
+                        or len(event["teams"]) != 2):
+                    raise ValueError
+                if code == "TSL" and not (event.get("confirmed") is True and event.get("time")
+                        and trusted_tff(event.get("source"), stamp(event.get("read")), stamp(batch["created"]))):
+                    raise ValueError
+                if event["score"] is not None and event["status"] != "Terminé":
+                    raise ValueError
+                seen.add(event["id"])
+        return batch
+    except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+        raise FeedError("Lot privé invalide, ancien relevé conservé") from None
 
 
 # Inférieur aux 2 h entre deux lancements : un lancement retardé par GitHub
@@ -278,7 +292,7 @@ def read_league(client, code, info, day, old, warnings):
     return entry
 
 
-def collect(client, previous=None):
+def collect(client, previous=None, turkey_records=None):
     at = now()
     today = at.date()
     previous = previous or {}
@@ -292,7 +306,7 @@ def collect(client, previous=None):
         old = previous.get(code, {})
         if code == "TSL":
             try:
-                result[code] = turkey(today)
+                result[code] = turkey(today, turkey_records)
             except (FeedError, AttributeError, OSError, ValueError, TypeError, KeyError):
                 warnings.append("TSL · fichier invalide, dates non confirmées masquées")
                 result[code] = dict(state=EMPTY_TR, read=None, matches=[])
@@ -333,59 +347,71 @@ def upcoming(batch, at):
     return sorted(events, key=lambda pair: pair[0])[:5]
 
 
+PUBLIC_STATES = {"Calendrier reçu", "Intersaison", "Indisponible", EMPTY_TR,
+                 "Confirmations partielles"}
+
+
 def report(batch, at):
-    summary = ["## Value Edge · heure de Dakar", f"{batch['requests']} appels effectués",
-               "", "| Ligue | État | Dernier relevé | Matchs sur 7 jours |", "|---|---|---|---:|"]
-    for code, entry in batch["leagues"].items():
-        read = stamp(entry["read"])
-        state = "Ancien relevé" if entry.get("stale") else entry["state"]
-        label = read.strftime("%d/%m/%Y %H:%M") if read else "non disponible"
-        count = len(entry["matches"]) if read else "—"
-        summary.append(f"|{LEAGUES[code]}|{state}|{label}|{count}|")
-    summary += ["", "### Prochains matchs avec horaire confirmé"]
-    fixtures = upcoming(batch, at)
-    for kick, m in fixtures:
-        teams = " – ".join(escape(t["name"]).replace("\n", " ") for t in m["teams"])
-        summary.append(f"- {kick:%d/%m/%Y %H:%M} · {LEAGUES[m['code']]} · {teams}")
-    if not fixtures:
-        summary.append("Aucune rencontre à venir avec horaire confirmé dans le lot à jour.")
-    summary += ["", "### Alertes", *("- "+message for message in batch["warnings"])]
-    if not batch["warnings"]:
-        summary.append("Aucune erreur de collecte signalée.")
+    # Liste fermée : jamais de noms, dates de rencontres, scores, comptages ou messages libres.
+    summary = ["## Value Edge · État de la collecte", "", "| Championnat | État |",
+               "|---|---|"]
+    for code, name in LEAGUES.items():
+        entry = batch["leagues"].get(code, {})
+        state = entry.get("state")
+        state = state if isinstance(state, str) and state in PUBLIC_STATES else "Indisponible"
+        if entry.get("stale"):
+            state = "Ancien relevé conservé"
+        if entry.get("rank_error"):
+            state += " · classement indisponible"
+        warnings = [w for w in batch["warnings"] if isinstance(w, str) and w.startswith(code + " ·")]
+        if warnings:
+            # Les catégories sont constantes : même un message hostile ne peut fuir.
+            for marker, reason in (("(401)", "authentification refusée (401)"),
+                                   ("(403)", "accès refusé (403)"),
+                                   ("(429)", "quota fournisseur (429)"),
+                                   ("Quota interne", "quota interne"),
+                                   ("Accès gratuit", "championnat inaccessible"),
+                                   ("Fournisseur indisponible", "source indisponible")):
+                if any(marker in w for w in warnings):
+                    state += " · " + reason
+                    break
+            else:
+                state += " · erreur de collecte"
+        summary.append(f"|{name}|{state}|")
+    summary += ["", "Couverture partielle." if batch["warnings"] else "Aucune erreur signalée."]
     return "\n".join(summary)
 
 
-def save(batch):
-    LATEST.parent.mkdir(exist_ok=True)
-    tmp = LATEST.with_suffix(".tmp")
-    tmp.write_text(json.dumps(batch, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-    tmp.replace(LATEST)
-
-
 def main():
-    if sys.argv[1:] == ["--summary"]:
-        text = report(json.loads(LATEST.read_text(encoding="utf-8")), now())
-        if os.getenv("GITHUB_STEP_SUMMARY"):
-            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-                print(text, file=f)
-        else:
-            print(text)
-        return
+    token = os.environ.pop("VALUE_EDGE_DATA_TOKEN", "").strip()
     key = os.environ.pop("FOOTBALL_DATA_API_KEY", "").strip()
-    batch = collect(Client(key), cached_leagues())
-    if key in json.dumps(batch, ensure_ascii=False):
+    store = PrivateStore(token)
+    previous, version = store.read_latest()
+    if previous is not None:
+        validate_snapshot(previous)
+    records = store.read_turkey()
+    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records))
+    serialized = json.dumps(batch, ensure_ascii=False)
+    if key in serialized or token in serialized:
         raise FeedError("Lot refusé pour protéger les identifiants")
-    save(batch)
-    print(f"Calendrier enregistré. Appels : {batch['requests']}. Alertes : {len(batch['warnings'])}.")
+    store.write_latest(batch, version)
+    text = report(batch, now())
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            print(text, file=f)
+    else:
+        print(text)
+    print("Calendrier privé enregistré.")
     if batch["warnings"] and os.getenv("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             print("partial=true", file=f)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except FeedError as exc:
+    except (FeedError, StorageError) as exc:
+        # Les messages sont produits par le code, jamais par les corps de réponse.
         sys.exit(str(exc))
     except Exception:
         sys.exit("Format ou connexion inattendu. Aucune donnée sensible journalisée.")
