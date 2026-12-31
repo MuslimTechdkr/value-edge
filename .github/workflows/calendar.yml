@@ -1,7 +1,9 @@
 name: Value Edge - Collecte privée
 on:
   schedule:
-    - cron: '7 */2 * * *'
+    # Un essai par heure : GitHub retarde ou saute souvent des départs planifiés.
+    # REUSE (collect.py) limite les relevés réels à un toutes les 2 heures environ.
+    - cron: '23 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
