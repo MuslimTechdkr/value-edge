@@ -20,8 +20,9 @@ LEAGUE_PATHS = {f"history/leagues/{c}.json" for c in {*CODES, *(c for c, _ in BA
     "history/leagues/exam-claim.json", "history/leagues/exam-report.json"}
 NBA_REPORT = "history/nba/report.json"
 NBA_CLAIM, NBA_EXAM = "history/nba/exam-claim.json", "history/nba/exam-report.json"
+NBA_FORECASTS = "history/nba/forecasts-2026.json"
 NBA_INJURIES, NBA_ODDS = "history/nba/injuries-2026.json", "history/nba/odds-2026.json"
-NBA_PATHS = {f"history/nba/{y}.json" for y in range(2018, 2027)} | {NBA_REPORT, NBA_INJURIES, NBA_ODDS, NBA_CLAIM, NBA_EXAM} | {
+NBA_PATHS = {f"history/nba/{y}.json" for y in range(2018, 2027)} | {NBA_REPORT, NBA_INJURIES, NBA_ODDS, NBA_CLAIM, NBA_EXAM, NBA_FORECASTS} | {
     f"history/nba/players-{y}.json" for y in range(2019, 2027)}
 
 

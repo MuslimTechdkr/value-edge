@@ -1,5 +1,5 @@
 """Relevé manuel des saisons NBA vers le dépôt privé. Aucun calcul de performance, rien sur le site."""
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 import re
@@ -8,13 +8,15 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener
+from zoneinfo import ZoneInfo
 
 from private_store import NBA_REPORT, NoRedirect, PrivateStore, StorageError, nba_path
 
 SOURCE = "balldontlie.io"
 URL = "https://api.balldontlie.io/v1/games?"
-SEASONS = tuple(range(2018, 2027))  # année de début ; 2026 est la saison en cours
+SEASONS = tuple(range(2019, 2027))  # année de début ; 2026 est la saison en cours. 2018 refusée au contrôle
 CURRENT = 2026
+EAST = ZoneInfo("America/New_York")  # le jour de match NBA est le jour américain
 SPACING = 13  # secondes entre deux appels : l'offre gratuite en accepte 5 par minute
 MAX_CALLS = 170
 MAX_PAGES = 18
@@ -73,7 +75,8 @@ class Client:
 
 def snapshot(season, games, at):
     """Matchs terminés uniquement, une ligne par match ; les autres sont seulement comptés."""
-    teams, rows, ids, waiting = {}, [], set(), 0
+    teams, rows, ids, waiting, soon, late = {}, [], set(), 0, [], 0
+    today = at.astimezone(EAST).date()
     try:
         for g in games:
             if g["season"] != season or type(g["id"]) is not int or g["id"] in ids:
@@ -94,6 +97,12 @@ def snapshot(season, games, at):
                 raise ValueError
             if g["status"] != "Final" or g.get("postponed"):
                 waiting += 1
+                if not g.get("postponed"):
+                    # Match d'un jour passé sans score final : les prévisions du jour attendront.
+                    late += today - timedelta(days=3) <= day < today
+                    if today <= day <= today + timedelta(days=2) and g.get("datetime"):
+                        start = datetime.fromisoformat(g["datetime"].replace("Z", "+00:00")).astimezone(timezone.utc)
+                        soon.append("|".join(map(str, (g["id"], day, start.isoformat(), *sides))))
                 continue
             score = [g["home_team_score"], g["visitor_team_score"]]
             if (not all(type(s) is int and 40 <= s <= 250 for s in score) or score[0] == score[1]
@@ -106,7 +115,7 @@ def snapshot(season, games, at):
     rows.sort(key=lambda r: (r.split("|")[1], int(r.split("|")[0])))
     return {"source": SOURCE, "season": season, "retrieved_at": at.isoformat(),
             "columns": "id|jour|domicile|exterieur|points_dom|points_ext|periodes|phase_finale|coupe",
-            "teams": teams, "not_final": waiting, "rows": rows}
+            "teams": teams, "not_final": waiting, "late": late, "next": sorted(soon), "rows": rows}
 
 
 def summary(data):

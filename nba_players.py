@@ -110,7 +110,8 @@ def run(store, get=fetch):
         have = {tuple(r.split("|")[:2]) for r in data["rows"]}
         done[season] = len(played & have) / len(played)
         # Reports du Covid : l'autre source garde parfois la date d'origine du match.
-        if done[season] < (.95 if season <= 2022 else .98):
+        # Saison en cours : les feuilles de la nuit peuvent arriver un peu après les scores.
+        if done[season] < (.95 if season <= 2022 or season == CURRENT else .98):
             raise NbaError("Trop de feuilles de match manquantes.")
         if old is None or data != old:
             store.write_nba(path, data, sha)
