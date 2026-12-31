@@ -78,3 +78,35 @@ class HistoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegistryTests(unittest.TestCase):
+    def test_same_club_twice_in_season_fails(self):
+        record = {"league":"PL","club_id":"ve:PL:001","source_names":["Fixture A","Fixture A FC"]}
+        with self.assertRaises(h.HistoryError):
+            h.validate_registry([record], {("PL","2025-26"):{"Fixture A","Fixture A FC"}})
+
+    def test_same_fd_id_twice_fails(self):
+        entries = [{"league":"PL","club_id":f"ve:PL:00{i}","source_names":[f"Fixture {i}"],"fd_id":"fd:1"} for i in (1,2)]
+        with self.assertRaises(h.HistoryError):
+            h.validate_registry(entries, {})
+
+    def test_aliases_in_distinct_seasons(self):
+        record = {"league":"PL","club_id":"ve:PL:001","source_names":["Fixture A","Fixture A FC"],"status":"pending_review"}
+        result = h.validate_registry([record], {("PL","2025-26"):{"Fixture A"},("PL","2026-27"):{"Fixture A FC"}})
+        self.assertTrue(result["valid_structure"])
+        self.assertEqual(result["pending_alias_groups"],1)
+
+    def test_relegated_club_manual_evidence(self):
+        a = {"league":"PL","source_name":"Fixture A","confirmed":True,"fd_id":"fd:123",
+             "fd_name":"Fixture A FC","source_evidence":"https://github.com/openfootball/football.json/blob/revision/example.json",
+             "fd_evidence":"https://api.football-data.org/v4/teams/123","checked_on":"2026-12-30"}
+        report = h.identity_report({"PL":{"Fixture A"},"FL1":set()}, {}, [a], TODAY)
+        self.assertEqual(report["PL"][0]["status"], "manual_confirmation_recorded")
+
+    def test_current_archive_stale(self):
+        e = envelope("2026-27","PL",[row("2026-09-20")])
+        with patch.dict(h.PINNED_BLOBS, {"2026-27:PL":e["git_blob_sha"]}):
+            status,_ = h.audit_archive("PL","2026-27",e,TODAY)
+        self.assertTrue(status["stale"])
+        self.assertEqual(status["age_days"],102)
