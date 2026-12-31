@@ -35,6 +35,10 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 
 18+ · Les paris présentent un risque de perte. Aucun résultat n'est garanti.
 
+## Site
+
+`app.py` (pages), `journal.py` (titres et noms courts), `style.css` (design « Journal »), `static/` (polices Saira Extra Condensed et Libre Franklin, licence OFL). Le titre du jour vient toujours de l'analyse enregistrée la plus nette.
+
 ## Analyses
 
 - `predict.py` s'exécute après chaque collecte. Il rejoue le modèle P0 figé (`model3b.py`, empreinte contrôlée) sur 2018/19 à aujourd'hui et enregistre les chances 1/N/2 des matchs des sept prochains jours dans le dépôt privé, fichier `history/predictions/2026-27.json`.

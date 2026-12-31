@@ -225,10 +225,19 @@ class DisplayTests(unittest.TestCase):
         app = self.page([self.item(kick)], ledger({"fd:9": entry}))
         self.assertFalse(app.exception)
         html = self.text(app)
-        self.assertIn("60 %", html)
+        self.assertIn("Club &lt;A&gt; à 60\u00a0% contre Club B", html)
         self.assertNotIn("Club <A>", html)
         app.button[0].click().run()
         self.assertFalse(app.exception)
+
+    def test_new_token_is_used_immediately(self):
+        seen = []
+        with patch("private_store.read_for_app", side_effect=lambda t: seen.append(t)), \
+                patch("private_store.read_predictions_for_app", return_value=None):
+            for token in ("", "github_pat_nouveau", "github_pat_nouveau"):
+                with patch.dict("os.environ", {"VALUE_EDGE_READ_TOKEN": token}):
+                    self.assertFalse(AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run().exception)
+        self.assertEqual(seen, ["", "github_pat_nouveau"])
 
     def test_calendar_survives_missing_or_broken_analyses(self):
         kick = c.now().replace(hour=23, minute=59)

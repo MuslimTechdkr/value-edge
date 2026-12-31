@@ -1,0 +1,51 @@
+[data-testid="stHeader"] {background: transparent}
+[data-testid="stMainBlockContainer"] {max-width: 680px; padding: 3.4rem 1rem 5rem}
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {gap: .75rem}
+:root {color-scheme: light}
+.j-top {display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px solid #1a1213; padding-bottom: 6px}
+.j-top b, .j-lead h1, .j-h2, .j-num {font-family: Saira, "Arial Narrow", Arial, sans-serif}
+.j-top b {font-size: 32px; line-height: 34px; font-weight: 800}
+.j-top span {font-size: 14px}
+.j-lead h1 {margin: 0; padding: 0; font-size: clamp(56px, 18.4vw, 104px); line-height: .89; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance}
+.j-lead p {margin: 14px 0 0; font-size: 16px; line-height: 23px}
+.j-kicker {font-size: 14px; line-height: 20px; color: #5c2f33; margin-bottom: 8px}
+.j-h2 {margin: 14px 0 0; border-top: 3px solid #1a1213; padding-top: 9px; font-size: 28px; line-height: 31px; font-weight: 700}
+.j-small {font-size: 14px; line-height: 20px; color: #5c2f33}
+.j-box {border: 1px solid #1a1213; background: #fff; padding: 10px 12px; font-size: 15px; line-height: 21px}
+.j-row {display: flex; justify-content: space-between; align-items: baseline; gap: 14px; border-top: 1px solid #1a1213; padding: 10px 0; font-size: 15px; line-height: 20px}
+.j-row span:last-child {text-align: right; color: #5c2f33}
+.j-odds {display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 3px solid #1a1213; border-bottom: 1px solid #1a1213}
+.j-odds div {padding: 9px 8px 10px 0; font-size: 14px; line-height: 18px; overflow-wrap: anywhere}
+.j-odds div + div {border-left: 1px solid #1a1213; padding-left: 10px}
+.j-num {display: block; font-size: 50px; line-height: 48px; font-weight: 700; font-variant-numeric: tabular-nums}
+.j-red {color: #a50f22}
+.j-two {display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; border-top: 1px solid #1a1213; padding: 10px 0 4px; font-size: 14px; line-height: 19px}
+.j-two .j-num {font-size: 64px; line-height: 60px}
+
+/* Onglets : une seule barre noire, quatre parts égales. */
+[data-baseweb="tab-list"] {background: #1a1213; gap: 0}
+[data-baseweb="tab-list"] button {flex: 1; height: 48px; justify-content: center; padding: 0 2px}
+[data-baseweb="tab-list"] button p {color: #fff; font-size: 15px}
+[data-baseweb="tab-list"] button[aria-selected="true"] {background: #fff}
+[data-baseweb="tab-list"] button[aria-selected="true"] p {color: #1a1213; font-weight: 700}
+[data-baseweb="tab-highlight"], [data-baseweb="tab-border"] {display: none}
+
+/* Matchs : deux colonnes de boutons, une ligne entre chaque. */
+[class*="st-key-grille"] {display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px !important; row-gap: 0 !important}
+[class*="st-key-grille"] > * {width: 100% !important; min-width: 0}
+[class*="st-key-grille"] button {width: 100%; height: 100%; min-height: 80px; border: 0; border-top: 1px solid #1a1213; background: transparent; padding: 7px 0 9px; color: #1a1213; display: block}
+[class*="st-key-grille"] button:hover {background: #f2b5af; color: #1a1213}
+[class*="st-key-grille"] button:focus-visible {outline: 3px solid #1a1213; outline-offset: -3px}
+[class*="st-key-grille"] button div {width: 100%; height: auto}
+[class*="st-key-grille"] button p {display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; text-align: left; font-size: 15px; line-height: 20px; white-space: normal; overflow: visible}
+[class*="st-key-grille"] button em {grid-column: 1 / -1; font-style: normal; font-size: 13px; line-height: 19px; color: #5c2f33}
+[class*="st-key-grille"] button p > :is(strong, span) {grid-column: 1; font-size: 15px !important; overflow-wrap: anywhere; opacity: 1; color: #1a1213 !important}
+[class*="st-key-grille"] button code {grid-column: 2; grid-row: 2 / 4; align-self: center; background: none; padding: 0; color: #1a1213; font-family: Saira, "Arial Narrow", Arial, sans-serif; font-size: 40px; line-height: 38px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap}
+[class*="st-key-net"] button code {color: #a50f22}
+[class*="st-key-score"] button code {font-size: 30px}
+[class*="st-key-une"] button {border: 0; background: transparent; padding: 0; min-height: 44px; color: #1a1213}
+[class*="st-key-une"] button p {font-size: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px}
+[class*="st-key-une"] button:hover p {color: #a50f22}
+[data-testid="stAlertContainer"] {background: #fff; border: 1px solid #1a1213; color: #1a1213}
+[data-testid="stSelectbox"] [data-baseweb="select"] > div {background: transparent; border-color: #1a1213; min-height: 44px}
+[data-testid="stPopover"] button {background: transparent; border-color: #1a1213; min-height: 44px}
