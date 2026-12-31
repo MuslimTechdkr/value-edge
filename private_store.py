@@ -33,6 +33,17 @@ def nba_path(season):
 def nba_players_path(season):
     return f"history/nba/players-{season}.json"
 
+def nhl_path(season):
+    return f"history/nhl/{season}.json"
+
+
+def nhl_goalies_path(season):
+    return f"history/nhl/goalies-{season}.json"
+
+
+NHL_REPORT = "history/nhl/report.json"
+NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT}
+
 
 class StorageError(Exception):
     """Messages fixes, sans contenu de réponse ni identifiant."""
@@ -82,7 +93,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -124,6 +135,16 @@ class PrivateStore:
         if path not in NBA_PATHS:
             raise StorageError("Fichier NBA non autorisé")
         self._write(path, batch, previous_sha, "Relevé NBA privé")
+
+    def read_nhl(self, path):
+        if path not in NHL_PATHS:
+            raise StorageError("Fichier NHL non autorisé")
+        return self._read(path)
+
+    def write_nhl(self, path, batch, previous_sha):
+        if path not in NHL_PATHS:
+            raise StorageError("Fichier NHL non autorisé")
+        self._write(path, batch, previous_sha, "Relevé NHL privé")
 
     def write_latest(self, batch, previous_sha):
         self._write(LATEST_PATH, batch, previous_sha, "Actualiser le calendrier privé")
