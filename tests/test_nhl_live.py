@@ -143,7 +143,7 @@ class PageTests(unittest.TestCase):
         trial = {"computed": "2026-12-30T10:00:00+00:00", "start": "2026-12-30T20:00:00+00:00"}
         games = {"9": {**trial, "p": .72, "state": "avant", "score": None}, "8": {**trial, "p": .6, "state": "termine", "score": [99, 101]}}
         text = self.page(ledger, {"season": season, "games": games, "target": 300, "updated": None})
-        for word in ("Ottawa", "<i>65</i>", "tirs au but", "&lt;b&gt;x", "Boston", "<i>72</i>", "99–101 après prolongation, modèle : raté", "0 sur 1", "à l'essai", "MoneyPuck", "CC BY 4.0"):
+        for word in ("Ottawa", "<i>65</i>", 't-hockey"><div class="t-line"><div class=t-jour><i>65</i>Ottawa', 't-basket"><div class="t-line"><div class=t-jour><i>72</i>Boston', "tirs au but", "&lt;b&gt;x", "Boston", "<i>72</i>", "99–101 après prolongation, modèle : raté", "0 sur 1", "à l'essai", "MoneyPuck", "CC BY 4.0"):
             self.assertIn(word, text)
 
     def test_failure_does_not_break_the_site(self):

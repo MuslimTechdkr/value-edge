@@ -180,17 +180,30 @@ def pick_of(x):
     return (home, f"Nul {home} – {away}", away)[x["pick"]], f"{home} – {away}"
 
 
-def pitch(found):
-    """Équipes des deux combinés, placées comme des joueurs. En jaune, celles du combiné du jour."""
+def pitch(players, surface="foot"):
+    """Équipes placées comme des joueurs sur le terrain du sport : (chance, nom, en jaune), la plus nette d'abord."""
+    players = sorted(players, key=lambda x: (-x[0], x[1]))
+    lines = ""
+    for i in range(0, len(players), 3):
+        lines += '<div class="t-line">' + "".join(f'<div{" class=t-jour" if yellow else ""}><i>{100 * p:.0f}</i>{txt(name)}</div>'
+                                                  for p, name, yellow in players[i:i + 3]) + "</div>"
+    return f'<div class="t-pitch t-{surface}">{lines}</div>'
+
+
+def combo_pitch(found):
+    """Équipes des deux combinés. En jaune, celles du combiné du jour. Patinoire si tout est du hockey."""
     daily = {x["id"] for x in found.get("jour", {}).get("legs", [])}
     legs = {x["id"]: x for kind in combos.KINDS for x in found.get(kind, {}).get("legs", [])}
-    legs = sorted(legs.values(), key=lambda x: (-x["p"], x["id"]))
-    lines = ""
-    for i in range(0, len(legs), 3):
-        lines += '<div class="t-line">' + "".join(
-            f'<div{" class=t-jour" if x["id"] in daily else ""}><i>{100 * x["p"]:.0f}</i>{txt(pick_of(x)[0])}</div>'
-            for x in legs[i:i + 3]) + "</div>"
-    return f'<div class="t-pitch">{lines}</div>'
+    return pitch([(x["p"], pick_of(x)[0], k in daily) for k, x in legs.items()],
+                 "hockey" if all(x["code"] == "NHL" for x in legs.values()) else "foot")
+
+
+def favourites(games, surface):
+    """Favoris des prochains matchs d'un sport, sur son terrain : (équipe à domicile, équipe à l'extérieur, chance à domicile)."""
+    if games:
+        section("Les favoris")
+        st.html(pitch([(max(p, 1 - p), h if p >= .5 else a, max(sports.percents(p)) >= 60) for h, a, p in games], surface))
+        small("Chance de gagner, en %. En jaune à partir de 60.")
 
 
 def show_combos(day):
@@ -212,7 +225,7 @@ def show_combos(day):
         for x in c["legs"]:
             pick, game = pick_of(x)
             details_ += row(pick, f"{game}{', hockey' if x['code'] == 'NHL' else ''}, {combos.chance(x['p'])}")
-    st.html(f'<div class="t-two">{cells}</div>{pitch(found)}')
+    st.html(f'<div class="t-two">{cells}</div>{combo_pitch(found)}')
     with st.expander("Voir les matchs des combinés"):
         st.html(details_)
     if any(x["code"] == "NHL" for c in found.values() for x in c["legs"]):
@@ -295,13 +308,14 @@ with agenda:
         small("Süper Lig : " + EMPTY_TR.lower() + ".")
 with basket:
     nba = read_other("basket")
-    st.html("""<div class="j-box"><b>Modèle à l'essai.</b> Il a raté son premier examen : 63 bons résultats sur 100, contre 51 sans modèle,
-        mais des chances souvent trop hautes. Un « 80 % » vaut moins que 80 %. Verdict du nouvel essai après 300 matchs, vers mi-février.</div>""")
     try:
         coming, done = sports.basket_days(nba)
     except (KeyError, TypeError, ValueError, AttributeError):
         nba, coming, done = None, {}, {}
         small("Matchs NBA non disponibles.")
+    favourites([(h, a, p) for games in coming.values() for _, h, a, p in games if p is not None], "basket")
+    st.html("""<div class="j-box"><b>Modèle à l'essai.</b> Il a raté son premier examen : 63 bons résultats sur 100, contre 51 sans modèle,
+        mais des chances souvent trop hautes. Un « 80 % » vaut moins que 80 %. Verdict du nouvel essai après 300 matchs, vers mi-février.</div>""")
     for day, games in coming.items():
         section("Aujourd’hui, " + label(day).lower() if day == TODAY else label(day))
         for t, h, a, p in games:
@@ -323,6 +337,7 @@ with hockey:
         small("Analyses NHL en attente du premier relevé.")
     elif not coming:
         st.html("""<div class="j-box"><b>Pas de match analysé pour l'instant.</b> Les matchs du soir arrivent chaque matin.</div>""")
+    favourites([(NHL[e["home"]], NHL[e["away"]], e["p"]) for games in coming.values() for e in games], "hockey")
     for day, games in coming.items():
         section(("Aujourd’hui, " if day == TODAY else "") + (label(day).lower() if day == TODAY else label(day)))
         for e in games:

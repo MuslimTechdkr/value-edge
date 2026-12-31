@@ -37,7 +37,7 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 
 ## Site
 
-`app.py` (pages), `journal.py` (noms courts), `style.css` (design « Terrain »), `static/` (police Overpass, licence OFL). Les équipes des deux combinés du jour sont placées sur un terrain, celles du combiné du jour en jaune.
+`app.py` (pages), `journal.py` (noms courts), `style.css` (design « Terrain »), `static/` (police Overpass, licence OFL). Les équipes des deux combinés du jour sont placées sur un terrain, celles du combiné du jour en jaune. Les favoris de la NBA et de la NHL sont placés sur un parquet et une patinoire.
 
 ## Analyses
 
