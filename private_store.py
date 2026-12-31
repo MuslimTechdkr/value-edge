@@ -16,6 +16,8 @@ PREDICTIONS_PATH = "history/predictions/2026-27.json"
 MAX_BYTES = 750000
 PROBE_PATH = "history/football-data.org/probe-leagues.json"
 SEASON_PATHS = {season_path(c, s) for c in CODES for s in (CURRENT, PRIOR)} | {season_path(c, s) for c, s in BACKFILL} | {PROBE_PATH}
+LEAGUE_PATHS = {f"history/leagues/{c}.json" for c in {*CODES, *(c for c, _ in BACKFILL)} - {"PL", "FL1"}} | {
+    "history/leagues/exam-claim.json", "history/leagues/exam-report.json"}
 
 
 class StorageError(Exception):
@@ -66,7 +68,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
