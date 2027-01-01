@@ -168,6 +168,9 @@ class PrivateStore:
             raise StorageError("Fichier NBA non autorisé")
         return self._read(path)
 
+    def read_sample_odds(self):
+        return self._read(SAMPLE_ODDS)[0]
+
     def write_nba(self, path, batch, previous_sha):
         if path not in NBA_PATHS:
             raise StorageError("Fichier NBA non autorisé")
