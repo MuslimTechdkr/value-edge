@@ -3,6 +3,8 @@
 Règles : ligues ayant réussi l'examen final uniquement ; résultats des jours précédents
 uniquement ; mise à jour possible jusqu'au coup d'envoi, puis plus aucune modification.
 Une analyse manquée n'est jamais ajoutée après coup.
+Exception demandée par le propriétaire le 01/01/2027 : la Championship, examen raté, est calculée « à l'essai ».
+Elle est affichée à part, jamais dans les combinés ni dans le bilan principal.
 Le modèle P0 d'origine est toujours calculé à côté (`p0`), pour comparer.
 """
 import copy
@@ -27,6 +29,8 @@ from season_store import CURRENT, season_path
 SEASON_START, SEASON_END = date(2026, 7, 1), date(2027, 7, 1)
 MARGIN = timedelta(minutes=5)  # aucune écriture à l'approche du coup d'envoi
 MORE = tuple(x.OPEN)  # ligues du second examen dont la saison 2026/27 est suivie ; Brésil : saison terminée
+TRIAL = ("ELC",)  # examen raté, affichées « à l'essai »
+EARLIEST = "11:00"  # heure non confirmée : analyse figée avant tout coup d'envoi possible (11 h, plus tôt relevé)
 SEASON_FILES = {c: season_path(c, CURRENT) for c in (*f.COUNTS, *MORE)}
 READS = f.READ_PATHS | set(SEASON_FILES.values()) | {x.FILES[c] for c in MORE} | {
     x.REPORT, LATEST_PATH, PREDICTIONS_PATH, NHL_LIVE} | XG_PATHS
@@ -88,8 +92,9 @@ def more_league(store, code, latest, matches, at):
     frozen, _ = store.read(x.FILES[code])
     history = x.load(code, frozen)
     clubs = {k: k for k in data["teams"]}
+    # Championship : trois relégués de Premier League et trois promus, donc six nouveaux clubs par saison.
     before = {k for m in history if m.season == x.SEASONS[code][-1] for k in (m.home, m.away)}
-    need(len(clubs) == x.TEAMS[code] and len(before & set(clubs)) >= len(clubs) - 4, "Clubs non reconnus.")
+    need(len(clubs) == x.TEAMS[code] and len(before & set(clubs)) >= len(clubs) - (6 if code == "ELC" else 4), "Clubs non reconnus.")
     current = played(data, clubs, at)
     rows = history + current
     xg = expected_goals(store, code, rows)
@@ -161,11 +166,12 @@ def analyse(state, day, pairs):
 
 
 def fixtures(entry, code, at):
-    """Matchs à horaire confirmé, encore modifiables."""
+    """Matchs encore modifiables, à horaire confirmé (sauf ligue à l'essai)."""
     found = {}
     for m in entry["matches"]:
-        if m["code"] == code and m["status"] == "Programmé" and m["time"]:
-            kick = instant(f"{m['day']}T{m['time']}:00+00:00")  # Dakar = UTC
+        timed = m["status"] == "Programmé" and m["time"]
+        if m["code"] == code and (timed or code in TRIAL and m["status"] == "Horaire à confirmer"):
+            kick = instant(f"{m['day']}T{m['time'] if timed else EARLIEST}:00+00:00")  # Dakar = UTC
             if kick > at + MARGIN and all(t.get("id") and t.get("name") for t in m["teams"]):
                 found[m["id"]] = (kick, m)
     return found
@@ -284,16 +290,17 @@ def run(store, at):
             leagues[code]["results_until"] = leagues[code]["results_until"].isoformat()
     others, trouble = league_results(store.read(x.REPORT)[0]), []
     for code, r in others.items():
-        if not r["passed"] or code not in MORE:
+        trial = {"open": False, "trial": True, "exam": "rate"} if code in TRIAL and not r["passed"] else {}
+        if not trial and (not r["passed"] or code not in MORE):
             leagues[code] = {"open": False, "exam": "reussi" if r["passed"] else "rate"}
             continue
         kept = copy.deepcopy(ledger["matches"])
         try:
-            leagues[code] = more_league(store, code, latest, ledger["matches"], at)
+            leagues[code] = {**more_league(store, code, latest, ledger["matches"], at), **trial}
         except (PredictionError, f.ExamError, b.ValidationError, KeyError, TypeError, ValueError):
             # Une ligue en défaut garde ses analyses telles quelles et ne bloque pas les autres.
             ledger["matches"] = kept
-            leagues[code] = {"open": True, "waiting": True}
+            leagues[code] = {"open": True, "waiting": True, **trial}
             trouble.append(code)
     check_locked(before, ledger["matches"], at)
     ledger.update(model="P0", model_sha256=f.MODEL_SHA, updated=at.isoformat(), leagues=leagues,
