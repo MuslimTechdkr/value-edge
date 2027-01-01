@@ -12,6 +12,7 @@ import sports
 from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app,
                            StorageError)
 import performance as perf
+import promises
 from collect import LEAGUES, EMPTY_TR, stamp, now, visible_turkey, unique_events, blocking_warnings, FeedError
 
 from nhl_live import NAMES as NHL
@@ -276,6 +277,40 @@ def duel(kicker, home, away, p, more=False):
     st.html(f'<div class="t-match{" t-more" if more else ""}"><small>{kicker}</small><span>{names}</span><i>{sports.percents(p)[best]}</i></div>')
 
 
+def bars(lines):
+    """Une barre par tranche : remplie jusqu'au réel, trait jaune à la chance annoncée."""
+    st.html("".join(f'<div class="t-bar"><span>{txt(name)}</span><div><u style="width:{100 * real:.0f}%"></u>'
+                    f'<s style="left:{100 * told:.0f}%"></s></div><b>{100 * real:.0f}</b></div>' for name, told, real in lines))
+
+
+def show_promises():
+    """Quand le modèle annonce 70 %, est-ce que ça arrive 7 fois sur 10 ?"""
+    sports_ = {"Foot": promises.football(ledger), "Hockey": promises.two_way((nhl or {}).get("games")),
+               "Basket, à l'essai": promises.two_way((nba or {}).get("games"))}
+    section("Promesses tenues ?")
+    st.html("<div>Quand le modèle annonce 70 %, est-ce que ça arrive vraiment 7 fois sur 10 ?</div>")
+    lines, history = "", {}
+    for name, rows in sports_.items():
+        x = promises.summary(rows)
+        lines += (f'<div class="t-vow"><b>{txt(name)}</b><span>{txt(x["view"] if x else "aucun match terminé")}</span>'
+                  + (f'<small>{x["hits"]} bons résultats sur {x["n"]}. Annoncé {100 * x["told"]:.0f}{journal.NB}%, réel {100 * x["real"]:.0f}{journal.NB}%.</small>' if x else "")
+                  + "</div>")
+        for monday, v in promises.weeks(rows):
+            history.setdefault(monday, []).append(row(name.split(",")[0], f"{v['hits']} sur {v['n']}, annoncé {100 * v['told']:.0f}{journal.NB}%"))
+    st.html(lines)
+    if history:
+        with st.expander("Semaine par semaine"):
+            st.html("".join(f'<div class="j-h2">Semaine du {w.day} {MONTHS[w.month - 1]}</div>' + "".join(history[w]) for w in sorted(history, reverse=True)))
+    live_foot = sports_["Foot"]
+    if len(live_foot) >= promises.LEAST:
+        st.html("<div><b>Foot, cette saison, par chance annoncée</b></div>")
+        bars([(name, x["told"], x["real"]) for name, x in promises.bands(live_foot) if x])
+    st.html("<div><b>Foot, test sur 2024-25 et 2025-26</b></div>")
+    bars([(name, told, real) for (*_, name), (_, told, real) in zip(promises.BANDS, promises.PAST)])
+    small("Barre : réussite réelle, en %. Trait jaune : chance annoncée. Une barre qui dépasse le trait veut dire que le modèle était trop prudent. "
+          f"Avec peu de matchs, l'écart vient surtout du hasard : aucun avis avant {promises.LEAST} matchs.")
+
+
 batch, issue = read_batch()
 ledger = read_analyses()
 coverage = batch["leagues"] if batch else {}
@@ -403,7 +438,8 @@ with hockey:
         small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
               "Dernier calcul : " + instant(nhl["updated"]) + ".")
 with record:
-    st.html('<h2 class="j-h2" style="margin:0">Foot, cette saison en direct</h2>')
+    show_promises()
+    st.html('<h2 class="j-h2">Foot, cette saison en direct</h2>')
     live = perf.live(ledger)
     if not live["n"]:
         st.html("<div>Aucun match analysé n'est encore terminé. Chaque analyse est enregistrée avant "
