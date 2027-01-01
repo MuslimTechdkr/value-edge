@@ -1,0 +1,25 @@
+name: Value Edge - Anciennes saisons avec cotes
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: value-edge-private-collection
+  cancel-in-progress: false
+jobs:
+  history:
+    if: github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Télécharger une seule fois chaque championnat
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E uk_data.py

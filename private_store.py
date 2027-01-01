@@ -58,6 +58,17 @@ def xg_path(code):
 
 XG_PATHS = {xg_path(c) for c in XG_LEAGUES}
 
+# football-data.co.uk, permission écrite du 1er janvier 2027 : usage privé, non commercial
+UK_LEAGUES = {"PL": "E0", "FL1": "F1", "PD": "SP1", "SA": "I1", "BL1": "D1", "PPL": "P1", "DED": "N1", "ELC": "E1", "TSL": "T1"}
+UK_REPORT = "history/uk/report.json"
+
+
+def uk_path(code):
+    return f"history/uk/{code}.json"
+
+
+UK_PATHS = {uk_path(c) for c in UK_LEAGUES} | {UK_REPORT}
+
 
 class StorageError(Exception):
     """Messages fixes, sans contenu de réponse ni identifiant."""
@@ -107,7 +118,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS | XG_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS | XG_PATHS | UK_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
