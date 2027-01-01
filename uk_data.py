@@ -35,7 +35,10 @@ def need(ok, message):
 
 
 def fetch(code, season):
-    path = f"/mmz4281/{season[2:4]}{season[5:7]}/{UK_LEAGUES[code]}.csv"
+    return download(f"/mmz4281/{season[2:4]}{season[5:7]}/{UK_LEAGUES[code]}.csv")
+
+
+def download(path):
     for host in HOSTS:
         try:
             with build_opener(NoRedirect).open(Request(host + path, headers={"User-Agent": "Value-Edge"}), timeout=30) as r:
@@ -68,7 +71,7 @@ def odds(r, names):
     return [f"{v:g}" for v in values] if all(v > 1 for v in values) else ["", "", ""]
 
 
-def parse(code, season, text):
+def parse(code, season, text, least=201):
     rows, pairs = [], set()
     first, last = date(int(season[:4]), 7, 1), date(int(season[:4]) + 1, 8, 31)
     for r in csv.DictReader(io.StringIO(text)):
@@ -91,7 +94,7 @@ def parse(code, season, text):
                               *(whole(r.get(k)) for k in ("HS", "AS", "HST", "AST")),
                               *(opening if opening[0] else odds(r, ("BbAvH", "BbAvD", "BbAvA"))),
                               *odds(r, ("AvgCH", "AvgCD", "AvgCA"))]))
-    need(len(rows) > 200, "Saison trop courte.")
+    need(len(rows) >= least, "Saison trop courte.")
     return sorted(rows, key=lambda x: x.split("|")[:5])
 
 

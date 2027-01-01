@@ -48,6 +48,7 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 - `combos.py` construit le combiné du jour et le cascadeur avec les favoris des modèles de football et de NHL (pas la NBA tant que son essai n'est pas réussi), les fige avant leur premier match et les compte dans le bilan. Ajoutés le 31/12/2026 à la demande du propriétaire.
 - `nhl_live.py` enregistre les analyses NHL du jour (modèle figé `nhl_model.py`, [examen](EXAMEN_NHL.md)) toutes les trois heures entre 9 h et 23 h, avec les absents et la chance selon le bookmaker affichés à côté. Fichier privé `history/nhl/live-2026.json`. `sports.py` met en forme les pages Basket et Hockey.
 - Championship : examen raté, mais analyses affichées « à l'essai » depuis le 1er janvier 2027, à la demande du propriétaire. À part, hors combinés et hors bilan principal. Sans heure confirmée, l'analyse est figée à 11 h.
+- Süper Lig : examen réussi ([règles](EXAMEN_TURQUIE.md)). `turkey_live.py` relève résultats et prochains matchs chez football-data.co.uk, mardi et vendredi seulement (permission écrite du 1er janvier 2027, sans téléchargements lourds répétés). Fichier privé `history/uk/live-TSL.json`.
 - Le modèle est à ne pas modifier : tout changement exigerait un nouvel examen sur une saison jamais utilisée.
 
 ### Lot 3A (proposition)

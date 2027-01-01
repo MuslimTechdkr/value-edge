@@ -61,6 +61,7 @@ XG_PATHS = {xg_path(c) for c in XG_LEAGUES}
 # football-data.co.uk, permission écrite du 1er janvier 2027 : usage privé, non commercial
 UK_LEAGUES = {"PL": "E0", "FL1": "F1", "PD": "SP1", "SA": "I1", "BL1": "D1", "PPL": "P1", "DED": "N1", "ELC": "E1", "TSL": "T1"}
 UK_REPORT = "history/uk/report.json"
+UK_LIVE = "history/uk/live-TSL.json"  # saison en cours, deux relevés par semaine
 UK_CLAIM, UK_EXAM = "history/uk/exam-claim.json", "history/uk/exam-report.json"
 
 
@@ -68,7 +69,7 @@ def uk_path(code):
     return f"history/uk/{code}.json"
 
 
-UK_PATHS = {uk_path(c) for c in UK_LEAGUES} | {UK_REPORT, UK_CLAIM, UK_EXAM}
+UK_PATHS = {uk_path(c) for c in UK_LEAGUES} | {UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE}
 
 
 class StorageError(Exception):
@@ -141,6 +142,9 @@ class PrivateStore:
 
     def read_turkey(self):
         return self._read(TURKEY_PATH)[0]
+
+    def read_turkey_live(self):
+        return self._read(UK_LIVE)[0]
 
     def read_season(self, path):
         if path not in SEASON_PATHS:

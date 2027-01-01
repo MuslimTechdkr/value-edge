@@ -75,7 +75,7 @@ def read_batch():
         for code, entry in batch["leagues"].items():
             if code == "TSL":
                 entry["matches"] = visible_turkey(entry.get("matches", []), now())
-                if not entry["matches"]:
+                if not entry["matches"] and entry.get("state") != "Calendrier reçu":
                     entry.update(state=EMPTY_TR, read=None)
                 continue
             entry["matches"] = unique_events(entry.get("matches", []))
@@ -90,6 +90,7 @@ def read_batch():
         return None, "Calendrier illisible. Relance les contrôles GitHub Actions."
 
 
+TR_SOURCE = "football-data.co.uk"
 TRIAL_NOTE = ("Examen raté : 42 bons résultats sur 100, autant qu'en choisissant toujours l'équipe à domicile. "
               "Ces chiffres n'aident pas à trouver le vainqueur. Ils ne comptent pas dans les combinés.")
 
@@ -149,8 +150,8 @@ def details(item, info):
     if e:
         st.html(f'<div class="j-box">{txt(perf.WARNING)} Le modèle ne connaît ni les absences, ni les compositions, ni les cotes.</div>')
     if item["code"] == "TSL":
-        st.link_button("Source : Fédération turque", item["source"])
-    small(("Fédération turque" if item["code"] == "TSL" else "football-data.org") + ", match mis à jour le " + instant(item.get("updated"))
+        st.link_button("Source : " + TR_SOURCE, item["source"])
+    small((TR_SOURCE if item["code"] == "TSL" else "football-data.org") + ", match mis à jour le " + instant(item.get("updated"))
           + ". Relevé le " + instant(item.get("read") or info.get("read"))
           + ". Classement relevé le " + instant(info.get("rank_read")) + ".")
 
@@ -312,12 +313,15 @@ with agenda:
         with st.container(key="grille-autres"):
             for match in others:
                 tile(match)
+    no_tr = coverage.get("TSL", {}).get("state") != "Calendrier reçu"
+    if not show and league == "TSL" and not no_tr:
+        small("Aucune rencontre ce jour. Les matchs turcs du week-end arrivent le vendredi.")
     if not show and league != "TSL":
         state = coverage.get(league, {}).get("state")
         small("Calendrier non disponible." if not batch or state == "Indisponible"
               else "Intersaison : prochaine édition à confirmer." if state == "Intersaison"
               else "Aucune rencontre pour ces filtres dans les données reçues.")
-    if league in ("TSL", "ALL") and not any(m["code"] == "TSL" and m["day"] == selected.isoformat() for m in matches):
+    if no_tr and league in ("TSL", "ALL") and not any(m["code"] == "TSL" and m["day"] == selected.isoformat() for m in matches):
         small("Süper Lig : " + EMPTY_TR.lower() + ".")
 with basket:
     nba = read_other("basket")
@@ -416,7 +420,7 @@ with record:
     small("Premier chiffre : bons résultats du modèle. Second : sans modèle, en choisissant toujours l'issue la plus fréquente. "
           "Examen passé une seule fois par championnat, sur une saison jamais utilisée pour régler le modèle. "
           "Il a été passé par la première version. Depuis, le modèle utilise aussi les buts attendus : sur 2025-26, ses pourcentages sont un peu plus justes, sans trouver plus de vainqueurs. "
-          "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers : la comparaison n'a pas été faite.")
+          "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers.")
 with infos:
     section("Championnats de foot")
     lines = ""
@@ -435,14 +439,14 @@ with infos:
             state += ", examen raté"
         lines += row(name, state)
     st.html(lines)
-    st.caption("Les horaires et les résultats peuvent être transmis avec retard. Seules les dates confirmées sont affichées en Süper Lig.")
+    st.caption("Les horaires et les résultats peuvent être transmis avec retard. En Süper Lig, les matchs et les résultats sont relevés le mardi et le vendredi (source : football-data.co.uk).")
     st.markdown("**Comment lire le calendrier**")
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.markdown("**Comment lire une analyse**")
     st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur, et de la qualité des occasions (buts attendus, ou xG) pour les matchs de plus de 30 jours. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
-    st.write("La Championship a raté l’examen : ses analyses sont affichées à l’essai, à part. Les autres championnats manquent de données : seul leur calendrier est affiché. Aucun conseil de mise n’est proposé.")
+    st.write("La Championship a raté l’examen : ses analyses sont affichées à l’essai, à part. Le Brésil a réussi l’examen et reprendra avec sa prochaine saison. Aucun conseil de mise n’est proposé.")
     st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket s’ajoutera si son modèle réussit son essai. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
     st.write("Pour la NHL, le modèle donne une note à chaque équipe à partir des buts et des buts attendus, avec l’avantage du terrain et la fatigue d’un match la veille.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")

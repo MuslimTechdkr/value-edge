@@ -20,10 +20,13 @@ import combos
 import final_exam as f
 import leagues_exam as x
 import model3b as b
+import turkey_exam
+import turkey_live
 import xg_data
 import xg_model
 from nhl_live import NAMES as NHL_NAMES
-from private_store import LATEST_PATH, NHL_LIVE, PREDICTIONS_PATH, StorageError, XG_LEAGUES, XG_PATHS, xg_path
+from private_store import LATEST_PATH, NHL_LIVE, PREDICTIONS_PATH, StorageError, UK_EXAM, UK_LIVE, XG_LEAGUES, XG_PATHS, \
+    uk_path, xg_path
 from season_store import CURRENT, season_path
 
 SEASON_START, SEASON_END = date(2026, 7, 1), date(2027, 7, 1)
@@ -33,7 +36,7 @@ TRIAL = ("ELC",)  # examen raté, affichées « à l'essai »
 EARLIEST = "11:00"  # heure non confirmée : analyse figée avant tout coup d'envoi possible (11 h, plus tôt relevé)
 SEASON_FILES = {c: season_path(c, CURRENT) for c in (*f.COUNTS, *MORE)}
 READS = f.READ_PATHS | set(SEASON_FILES.values()) | {x.FILES[c] for c in MORE} | {
-    x.REPORT, LATEST_PATH, PREDICTIONS_PATH, NHL_LIVE} | XG_PATHS
+    x.REPORT, LATEST_PATH, PREDICTIONS_PATH, NHL_LIVE, UK_EXAM, UK_LIVE, uk_path("TSL")} | XG_PATHS
 LOCKED = ("day", "kickoff", "home", "away", "probs", "ref", "goals", "computed", "results_until", "model", "p0")
 
 
@@ -101,6 +104,27 @@ def more_league(store, code, latest, matches, at):
     update_matches(matches, code, latest["leagues"][code], data, rows, clubs, at, xg)
     last = max((m.day for m in current), default=None)
     return {"open": True, "xg": xg is not None, "results": len(current), "results_until": last.isoformat() if last else None}
+
+
+def turkish_league(store, report, latest, matches, at):
+    """Süper Lig : examen et données de football-data.co.uk, clubs reconnus par leur nom dans cette source."""
+    need(report.get("model") == "P0" and report.get("model_sha256") == f.MODEL_SHA and report.get("inputs") == turkey_exam.SHA,
+         "Rapport de la Turquie différent.")
+    if report["turkey"]["passed"] is not True:
+        return {"open": False, "exam": "rate"}
+    live, _ = store.read(UK_LIVE)
+    if live is None:
+        return {"open": True, "waiting": True}
+    need(live.get("season") == CURRENT, "Saison turque différente.")
+    history = [m for m, _, _ in turkey_exam.load("TSL", store.read(uk_path("TSL"))[0])]
+    data = turkey_live.season(live)
+    clubs = data["teams"]
+    before = {k for m in history if m.season == turkey_exam.EXAM for k in (m.home, m.away)}
+    need(len(clubs) == 18 and len(before & set(clubs.values())) >= 15, "Clubs non reconnus.")
+    current = played(data, clubs, at)
+    update_matches(matches, "TSL", latest["leagues"]["TSL"], data, history + current, clubs, at)
+    last = max((m.day for m in current), default=None)
+    return {"open": True, "xg": False, "results": len(current), "results_until": last.isoformat() if last else None}
 
 
 def club_ids(code, data, manifest, registry):
@@ -302,6 +326,16 @@ def run(store, at):
             ledger["matches"] = kept
             leagues[code] = {"open": True, "waiting": True, **trial}
             trouble.append(code)
+    turkey, _ = store.read(UK_EXAM)
+    if turkey:
+        kept = copy.deepcopy(ledger["matches"])
+        try:
+            leagues["TSL"] = turkish_league(store, turkey, latest, ledger["matches"], at)
+            others = {**others, "TSL": turkey["turkey"]}
+        except (PredictionError, f.ExamError, b.ValidationError, KeyError, TypeError, ValueError):
+            ledger["matches"] = kept
+            leagues["TSL"] = {"open": True, "waiting": True}
+            trouble.append("TSL")
     check_locked(before, ledger["matches"], at)
     ledger.update(model="P0", model_sha256=f.MODEL_SHA, updated=at.isoformat(), leagues=leagues,
                   exam={**exam_summary(report, history, finals), **{c: exam_line(r) for c, r in others.items()}})
