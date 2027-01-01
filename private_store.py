@@ -62,6 +62,7 @@ XG_PATHS = {xg_path(c) for c in XG_LEAGUES}
 UK_LEAGUES = {"PL": "E0", "FL1": "F1", "PD": "SP1", "SA": "I1", "BL1": "D1", "PPL": "P1", "DED": "N1", "ELC": "E1", "TSL": "T1"}
 UK_REPORT = "history/uk/report.json"
 UK_LIVE = "history/uk/live-TSL.json"  # saison en cours, deux relevés par semaine
+UK_P1_CLAIM, UK_P1_EXAM = "history/uk/p1-claim.json", "history/uk/p1-report.json"
 UK_CLAIM, UK_EXAM = "history/uk/exam-claim.json", "history/uk/exam-report.json"
 
 
@@ -69,7 +70,12 @@ def uk_path(code):
     return f"history/uk/{code}.json"
 
 
-UK_PATHS = {uk_path(c) for c in UK_LEAGUES} | {UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE}
+def uk_current_path(code):
+    return f"history/uk/2026-27-{code}.json"
+
+
+UK_PATHS = {f(c) for c in UK_LEAGUES for f in (uk_path, uk_current_path)} | {
+    UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE, UK_P1_CLAIM, UK_P1_EXAM}
 
 
 class StorageError(Exception):
