@@ -24,6 +24,7 @@ import leagues_exam as x
 import model3b as b
 import odds_live
 import odds_model
+import sharp_model
 import turkey_exam
 import turkey_live
 import xg_data
@@ -396,6 +397,16 @@ def run(store, at):
         # Un défaut des combinés ne bloque jamais les analyses.
         ledger["combos"] = kept
         trouble.append("combinés")
+    kept = copy.deepcopy(ledger.get("correction"))
+    try:
+        sharp_model.judge(ledger, at)
+    except (KeyError, TypeError, ValueError, ArithmeticError, b.ValidationError, f.ExamError):
+        # Comparaison silencieuse : un défaut ne bloque jamais les analyses.
+        if kept:
+            ledger["correction"] = kept
+        else:
+            ledger.pop("correction", None)
+        print("Comparaison silencieuse non mise à jour.")
     store.write_ledger(ledger, sha)
     return trouble
 
