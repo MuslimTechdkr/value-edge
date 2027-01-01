@@ -19,7 +19,7 @@ SHOOTOUT = .07        # part des matchs NHL finis aux tirs au but, 2018-19 à 20
 KINDS = {"jour": "Combiné du jour", "cascadeur": "Cascadeur"}
 LOW, HIGH = 1/3, 1/2  # cote juste entre 2 et 3
 LONG = .01            # cote juste de 100 au minimum
-PAST = {"season": "2025-26", "jour": (97, 210), "cascadeur": (2, 176)}  # test rétrospectif, sept championnats et NHL
+PAST = {"season": "2025-26", "jour": (101, 216), "cascadeur": (5, 185)}  # test rétrospectif du modèle P1, huit championnats et NHL
 LOCKED = ("legs", "p", "start", "computed")
 
 

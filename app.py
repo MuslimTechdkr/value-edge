@@ -91,8 +91,8 @@ def read_batch():
 
 
 TR_SOURCE = "football-data.co.uk"
-TRIAL_NOTE = ("Examen raté : 42 bons résultats sur 100, autant qu'en choisissant toujours l'équipe à domicile. "
-              "Ces chiffres n'aident pas à trouver le vainqueur. Ils ne comptent pas dans les combinés.")
+TRIAL_NOTE = ("Examen raté de peu : 46 bons résultats sur 100, contre 42 en choisissant toujours l'équipe à domicile. "
+              "L'avantage est trop petit pour être sûr. Ces matchs ne comptent pas dans les combinés.")
 
 
 def row(left, right):
@@ -148,7 +148,7 @@ def details(item, info):
     if e and any(e["promoted"]):
         small("Nouveau club dans ce championnat cette saison : peu de résultats connus, analyse moins précise.")
     if e:
-        st.html(f'<div class="j-box">{txt(perf.WARNING)} Le modèle ne connaît ni les absences, ni les compositions, ni les cotes.</div>')
+        st.html(f'<div class="j-box">{txt(perf.WARNING)} Le modèle ne connaît ni les absences, ni les compositions, ni la cote de ce match.</div>')
     if item["code"] == "TSL":
         st.link_button("Source : " + TR_SOURCE, item["source"])
     small((TR_SOURCE if item["code"] == "TSL" else "football-data.org") + ", match mis à jour le " + instant(item.get("updated"))
@@ -404,7 +404,8 @@ with record:
         past_won, past = combos.PAST[kind]
         st.html(row(name, f"{won} gagné{'s' if won > 1 else ''} sur {total}" if total else "aucun terminé")
                 + row(f"Test foot et hockey {combos.PAST['season']}", f"{past_won} gagnés sur {past}"))
-    exam = perf.exam(ledger)
+    fresh_exam = perf.new_exam(ledger)
+    exam = [(c, {**x, "season": "août-déc. 2026"}) for c, x in fresh_exam] or perf.exam(ledger)
     if not exam:
         small("Résultats de l'examen non disponibles.")
     for passed, title in ((True, "Examen réussi"), (False, "Examen raté")):
@@ -418,8 +419,9 @@ with record:
             section(title)
             st.html(lines)
     small("Premier chiffre : bons résultats du modèle. Second : sans modèle, en choisissant toujours l'issue la plus fréquente. "
-          "Examen passé une seule fois par championnat, sur une saison jamais utilisée pour régler le modèle. "
-          "Il a été passé par la première version. Depuis, le modèle utilise aussi les buts attendus : sur 2025-26, ses pourcentages sont un peu plus justes, sans trouver plus de vainqueurs. "
+          "Examen passé une seule fois par championnat, sur des matchs jamais utilisés pour régler le modèle. "
+          + ("Au foot, c'est le nouveau modèle, sur des matchs joués avant sa mise en service. " if fresh_exam else "")
+          +
           "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers.")
 with infos:
     section("Championnats de foot")
@@ -444,7 +446,7 @@ with infos:
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
     st.markdown("**Comment lire une analyse**")
-    st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur, et de la qualité des occasions (buts attendus, ou xG) pour les matchs de plus de 30 jours. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
+    st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir de la force de chaque équipe. Cette force est mesurée surtout avec les cotes de ses matchs déjà joués, et un peu avec ses buts et ses tirs cadrés. Les matchs récents comptent davantage. Le modèle ne connaît ni les blessures, ni les compositions, ni la cote du match à venir.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
     st.write("La Championship a raté l’examen : ses analyses sont affichées à l’essai, à part. Le Brésil a réussi l’examen et reprendra avec sa prochaine saison. Aucun conseil de mise n’est proposé.")
     st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket s’ajoutera si son modèle réussit son essai. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
@@ -453,4 +455,5 @@ with infos:
 if batch:
     small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")
 st.markdown("[Football data provided by the Football-Data.org API](https://www.football-data.org/). "
+            "Cotes, tirs et Süper Lig : [football-data.co.uk](https://www.football-data.co.uk/). "
             "Buts attendus : [XG Mind](https://xgmind.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptés.")

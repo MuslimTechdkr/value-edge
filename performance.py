@@ -110,5 +110,10 @@ def live(ledger, trial=None):
             "ref_hits": sum(outcome(e["result"]) == pick(e["ref"]) for e in done)}
 
 
+def new_exam(ledger):
+    """Examen du modèle P1, août à décembre 2026."""
+    return list(ledger.get("exam_p1", {}).items()) if ledger else []
+
+
 def exam(ledger):
     return list(ledger.get("exam", {}).items()) if ledger else []
