@@ -47,6 +47,8 @@ jobs:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E xg_data.py
       - name: Calculer et enregistrer les analyses avant match
+        # Plus court que les cinq minutes de sécurité avant match : un calcul trop long n'écrit rien.
+        timeout-minutes: 4
         if: steps.collecte.outputs.skipped != 'true'
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
@@ -89,6 +91,8 @@ jobs:
           python -m pip install --quiet pyarrow==21.0.0
           python -E nba_players.py
       - name: Enregistrer les prévisions avant match
+        # Plus court que les cinq minutes de sécurité avant match : un calcul trop long n'écrit rien.
+        timeout-minutes: 4
         if: steps.nba.outputs.due == 'true'
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
@@ -115,11 +119,15 @@ jobs:
         if: steps.nhl.outputs.due == 'true'
         run: python -m pip install --quiet pyarrow==21.0.0
       - name: Enregistrer les analyses NHL avant match
+        # Plus court que les cinq minutes de sécurité avant match : un calcul trop long n'écrit rien.
+        timeout-minutes: 4
         if: steps.nhl.outputs.due == 'true'
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E nhl_live.py
       - name: Refaire les combinés avec le hockey
+        # Plus court que les cinq minutes de sécurité avant match : un calcul trop long n'écrit rien.
+        timeout-minutes: 4
         if: steps.nhl.outputs.due == 'true'
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}

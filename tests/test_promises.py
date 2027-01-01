@@ -18,8 +18,11 @@ class PromisesTests(unittest.TestCase):
 
     def test_view(self):
         rows = lambda good, n: [(date(2027, 1, 4), .7, i < good) for i in range(n)]
-        for good, n, view in ((2, 8, "trop tôt pour juger"), (70, 100, "promesse tenue"), (55, 100, "trop sûr de lui"), (85, 100, "trop prudent")):
+        for good, n, view in ((2, 8, "trop tôt pour juger"), (15, 30, "semble trop sûr de lui"), (16, 30, "pas d'écart net"), (70, 100, "pas d'écart net"), (55, 100, "semble trop sûr de lui"), (85, 100, "semble trop prudent")):
             self.assertEqual(p.summary(rows(good, n))["view"], view)
+
+    def test_normal_range(self):
+        self.assertEqual(p.summary([(date(2027, 1, 4), .7, True)] * 30)["normal"], (16, 26))
 
     def test_bands_and_weeks(self):
         rows = [(date(2027, 1, 3), .498, True), (date(2027, 1, 4), .66, False), (date(2027, 1, 10), .9, True)]

@@ -293,7 +293,7 @@ def show_promises():
     for name, rows in sports_.items():
         x = promises.summary(rows)
         lines += (f'<div class="t-vow"><b>{txt(name)}</b><span>{txt(x["view"] if x else "aucun match terminé")}</span>'
-                  + (f'<small>{x["hits"]} bons résultats sur {x["n"]}. Annoncé {100 * x["told"]:.0f}{journal.NB}%, réel {100 * x["real"]:.0f}{journal.NB}%.</small>' if x else "")
+                  + (f'<small>{x["hits"]} bons résultats sur {x["n"]}. Annoncé {100 * x["told"]:.0f}{journal.NB}%, réel {100 * x["real"]:.0f}{journal.NB}%. Normal : entre {x["normal"][0]} et {x["normal"][1]}.</small>' if x else "")
                   + "</div>")
         for monday, v in promises.weeks(rows):
             history.setdefault(monday, []).append(row(name.split(",")[0], f"{v['hits']} sur {v['n']}, annoncé {100 * v['told']:.0f}{journal.NB}%"))
@@ -308,7 +308,7 @@ def show_promises():
     st.html("<div><b>Foot, test sur 2024-25 et 2025-26</b></div>")
     bars([(name, told, real) for (*_, name), (_, told, real) in zip(promises.BANDS, promises.PAST)])
     small("Barre : réussite réelle, en %. Trait jaune : chance annoncée. Une barre qui dépasse le trait veut dire que le modèle était trop prudent. "
-          f"Avec peu de matchs, l'écart vient surtout du hasard : aucun avis avant {promises.LEAST} matchs.")
+          f"Avec peu de matchs, l'écart vient surtout du hasard : aucun avis avant {promises.LEAST} matchs. « Pas d'écart net » ne prouve pas que les chances sont parfaites.")
 
 
 batch, issue = read_batch()

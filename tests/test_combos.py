@@ -70,6 +70,26 @@ class CombosTests(unittest.TestCase):
         self.assertEqual(led["combos"]["2027-01-02"]["jour"]["state"], "annule")
         self.assertEqual(c.record(led, "jour"), (0, 0))
 
+    def test_order_of_news_never_changes_the_result(self):
+        for first in (0, 1):  # le match reporté est connu avant, puis après, le match raté
+            led = book(entry(1, .7), entry(2, .65))
+            c.update(led, AT)
+            news = [lambda: led["matches"]["fd:2"].update(state="reporte"), lambda: led["matches"]["fd:1"].update(state="termine", result=[0, 1])]
+            led["matches"]["fd:1"]["state"] = led["matches"]["fd:2"]["state"] = "fige"
+            for i, k in enumerate((first, 1 - first)):
+                news[k]()
+                c.update(led, AT + timedelta(hours=9 + i))
+            self.assertEqual(led["combos"]["2027-01-02"]["jour"]["state"], "perdu")
+
+    def test_missing_match_waits_before_cancelling(self):
+        led = book(entry(1, .7), entry(2, .65))
+        c.update(led, AT)
+        del led["matches"]["fd:2"]
+        led["matches"]["fd:1"].update(state="termine", result=[1, 0])
+        for hours, state in ((9, "fige"), (90, "annule")):
+            c.update(led, AT + timedelta(hours=hours))
+            self.assertEqual(led["combos"]["2027-01-02"]["jour"]["state"], state)
+
     def test_hockey_joins_football(self):
         kick = (AT + timedelta(hours=14)).isoformat()
         game = {"day": "2027-01-02", "start": kick, "home": "OTT", "away": "PIT", "p": .3, "state": "avant", "score": None}

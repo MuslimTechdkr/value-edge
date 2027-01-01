@@ -85,6 +85,12 @@ class NbaPlayersTests(unittest.TestCase):
             self.assertEqual(n.main(), 1)
         self.assertNotIn("PRIVE", str(out.call_args_list))
 
+    def test_last_version_of_a_list_wins(self):
+        old = ["2027-01-01|1|7|O", "2027-01-02|1|7|O", "2027-01-02|1|8|D"]
+        self.assertEqual(n.merged(NBA_INJURIES, ["2027-01-02|1|7|D"], old), ["2027-01-01|1|7|O", "2027-01-02|1|7|D"])
+        odds = ["2027-01-02|t|1|2|-150|130", "2027-01-02|t|3|4|-110|-110"]
+        self.assertEqual(n.merged(NBA_ODDS, ["2027-01-02|t|1|2|-200|170"], odds), ["2027-01-02|t|1|2|-200|170", "2027-01-02|t|3|4|-110|-110"])
+
 
 if __name__ == "__main__":
     unittest.main()

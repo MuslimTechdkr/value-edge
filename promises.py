@@ -1,5 +1,6 @@
 """Promesses du modèle : chance annoncée avant le match, comparée à ce qui arrive. Aucun réseau, aucun calcul de modèle."""
 from datetime import date, datetime, timedelta
+import math
 
 import performance as perf
 
@@ -22,14 +23,18 @@ def two_way(games):
 
 
 def summary(rows):
-    """Nombre, réussite annoncée, réussite réelle et avis : un écart de plus de deux écarts-types n'est plus du hasard ordinaire."""
+    """Nombre, réussite annoncée, réussite réelle, avis et nombre de bons résultats normal (annoncé, à deux écarts-types près).
+
+    Rester dans la fourchette ne prouve pas que les chances sont justes : seulement qu'aucun écart net n'apparaît.
+    """
     n = len(rows)
     if not n:
         return None
     told, real = sum(p for _, p, _ in rows), sum(good for *_, good in rows)
-    gap = (real - told) / max(1e-9, sum(p * (1 - p) for _, p, _ in rows)) ** .5
-    view = "trop tôt pour juger" if n < LEAST else "trop sûr de lui" if gap < -2 else "trop prudent" if gap > 2 else "promesse tenue"
-    return {"n": n, "told": told / n, "real": real / n, "hits": real, "view": view}
+    spread = 2 * sum(p * (1 - p) for _, p, _ in rows) ** .5
+    low, high = max(0, math.ceil(told - spread)), min(n, math.floor(told + spread))
+    view = "trop tôt pour juger" if n < LEAST else "semble trop sûr de lui" if real < low else "semble trop prudent" if real > high else "pas d'écart net"
+    return {"n": n, "told": told / n, "real": real / n, "hits": real, "view": view, "normal": (low, high)}
 
 
 def bands(rows):
