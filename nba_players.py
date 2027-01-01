@@ -94,6 +94,17 @@ def odds(table, espn):
     return {"source": SOURCE, "columns": "releve_du|debut|domicile|exterieur|cote_dom|cote_ext", "rows": sorted(rows)}
 
 
+def merged(path, new, old):
+    """Ajoute le relevé du jour aux anciens. La dernière version d'un même relevé gagne ; un relevé perdu par la source reste.
+
+    Blessés : la liste entière d'un jour est remplacée, donc un joueur retiré disparaît. Cotes : match par match, car la source
+    ne donne plus la cote d'un match commencé.
+    """
+    key = (lambda r: r.split("|")[0]) if path == NBA_INJURIES else (lambda r: tuple(r.split("|")[:4]))
+    fresh = {key(r) for r in new}
+    return sorted([*new, *(r for r in old if key(r) not in fresh)])
+
+
 def run(store, get=fetch):
     done = {}
     for season in SEASONS:
@@ -119,8 +130,7 @@ def run(store, get=fetch):
                              (NBA_ODDS, f"espn_nba_event_odds/event_odds_{CURRENT + 1}.parquet", lambda t: odds(t, data["teams"]))):
         new = make(get(name))
         old, sha = store.read_nba(path)
-        # Un relevé déjà daté reste : la source peut perdre des lignes, pas nous.
-        new["rows"] = sorted(set(new["rows"]) | set((old or {}).get("rows", [])))
+        new["rows"] = merged(path, new["rows"], (old or {}).get("rows", []))
         if new != old:
             store.write_nba(path, new, sha)
     return done

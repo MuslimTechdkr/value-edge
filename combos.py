@@ -15,6 +15,7 @@ from math import prod
 import performance as perf
 
 MARGIN = timedelta(minutes=5)
+MISSING = timedelta(days=3)  # match disparu du registre : attendu trois jours, puis compté comme reporté
 SHOOTOUT = .07        # part des matchs NHL finis aux tirs au but, 2018-19 à 2025-26
 KINDS = {"jour": "Combiné du jour", "cascadeur": "Cascadeur"}
 LOW, HIGH = 1/3, 1/2  # cote juste entre 2 et 3
@@ -66,23 +67,27 @@ def build(legs, at):
     return out
 
 
-def settle(combo, matches, hockey):
-    """Perdu dès qu'un match est raté ; gagné quand tous sont bons ; annulé si un match est reporté."""
+def settle(combo, matches, hockey, at):
+    """Perdu dès qu'un match est raté ; gagné quand tous sont bons ; annulé si un match est reporté et aucun raté.
+
+    L'annulation attend que tous les autres matchs soient finis : l'état final ne dépend pas de l'ordre des relevés.
+    """
     results = []
     for x in combo["legs"]:
+        lost = None if at - when(x["kickoff"]) > MISSING else "attente"
         if x["code"] == "NHL":
             e = hockey.get(x["id"][4:])
             # Égalité au score = tirs au but : le pari est perdu.
-            results.append(None if e is None or e["state"] == "reporte" else "attente" if e["state"] != "termine" else
+            results.append(lost if e is None else None if e["state"] == "reporte" else "attente" if e["state"] != "termine" else
                            e["score"][0] != e["score"][1] and (0 if e["score"][0] > e["score"][1] else 2) == x["pick"])
             continue
         e = matches.get(x["id"])
         if e is None or e["kickoff"][:10] != x["kickoff"][:10]:
             e = matches.get(f"{x['id']}@{x['kickoff'][:10]}")
-        results.append(None if e is None or e["state"] == "reporte" else
+        results.append(lost if e is None else None if e["state"] == "reporte" else
                        "attente" if e["state"] != "termine" else perf.outcome(e["result"]) == x["pick"])
-    combo["state"] = ("perdu" if False in results else "annule" if None in results
-                      else "fige" if "attente" in results else "gagne")
+    combo["state"] = ("perdu" if False in results else "fige" if "attente" in results
+                      else "annule" if None in results else "gagne")
 
 
 def update(ledger, at, hockey=None, names=None):
@@ -103,7 +108,7 @@ def update(ledger, at, hockey=None, names=None):
             old = kept.get(kind)
             if old and when(old["start"]) <= at + MARGIN:
                 if old["state"] in ("avant", "fige"):
-                    settle(old, ledger["matches"], hockey)
+                    settle(old, ledger["matches"], hockey, at)
             elif kind in new:
                 kept[kind] = new[kind]
             else:
