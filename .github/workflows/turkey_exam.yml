@@ -1,0 +1,31 @@
+name: Value Edge - Examen unique de la Turquie
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Saisir LANCER EXAMEN TURQUIE après accord'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: value-edge-private-collection
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'MuslimTechdkr/value-edge' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'LANCER EXAMEN TURQUIE'
+    environment: collecte-privee
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Examen unique
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+          EXAM_AUTHORIZATION: ${{ inputs.confirmation }}
+        run: python -E turkey_exam.py

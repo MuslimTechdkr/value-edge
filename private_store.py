@@ -61,13 +61,14 @@ XG_PATHS = {xg_path(c) for c in XG_LEAGUES}
 # football-data.co.uk, permission écrite du 1er janvier 2027 : usage privé, non commercial
 UK_LEAGUES = {"PL": "E0", "FL1": "F1", "PD": "SP1", "SA": "I1", "BL1": "D1", "PPL": "P1", "DED": "N1", "ELC": "E1", "TSL": "T1"}
 UK_REPORT = "history/uk/report.json"
+UK_CLAIM, UK_EXAM = "history/uk/exam-claim.json", "history/uk/exam-report.json"
 
 
 def uk_path(code):
     return f"history/uk/{code}.json"
 
 
-UK_PATHS = {uk_path(c) for c in UK_LEAGUES} | {UK_REPORT}
+UK_PATHS = {uk_path(c) for c in UK_LEAGUES} | {UK_REPORT, UK_CLAIM, UK_EXAM}
 
 
 class StorageError(Exception):
