@@ -29,6 +29,11 @@ jobs:
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E turkey_live.py
+      - name: Relever résultats et cotes passées (deux fois par semaine)
+        continue-on-error: true
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E uk_live.py
       - name: Collecter et enregistrer uniquement dans le dépôt de données privé
         id: collecte
         env:

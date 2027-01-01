@@ -1,4 +1,6 @@
-"""Analyses 1/N/2 du modèle P0 ajusté avec les xG, enregistrées avant chaque match dans le dépôt privé.
+"""Analyses 1/N/2 enregistrées avant chaque match dans le dépôt privé.
+
+Modèle P1 (`odds_model.py`, EXAMEN_COTES.md) ; s'il lui manque des données, P0 ajusté avec les xG prend le relais.
 
 Règles : ligues ayant réussi l'examen final uniquement ; résultats des jours précédents
 uniquement ; mise à jour possible jusqu'au coup d'envoi, puis plus aucune modification.
@@ -20,13 +22,15 @@ import combos
 import final_exam as f
 import leagues_exam as x
 import model3b as b
+import odds_live
+import odds_model
 import turkey_exam
 import turkey_live
 import xg_data
 import xg_model
 from nhl_live import NAMES as NHL_NAMES
-from private_store import LATEST_PATH, NHL_LIVE, PREDICTIONS_PATH, StorageError, UK_EXAM, UK_LIVE, XG_LEAGUES, XG_PATHS, \
-    uk_path, xg_path
+from private_store import LATEST_PATH, NHL_LIVE, PREDICTIONS_PATH, StorageError, UK_EXAM, UK_LEAGUES, UK_LIVE, \
+    UK_P1_EXAM, XG_LEAGUES, XG_PATHS, uk_current_path, uk_path, xg_path
 from season_store import CURRENT, season_path
 
 SEASON_START, SEASON_END = date(2026, 7, 1), date(2027, 7, 1)
@@ -36,7 +40,8 @@ TRIAL = ("ELC",)  # examen raté, affichées « à l'essai »
 EARLIEST = "11:00"  # heure non confirmée : analyse figée avant tout coup d'envoi possible (11 h, plus tôt relevé)
 SEASON_FILES = {c: season_path(c, CURRENT) for c in (*f.COUNTS, *MORE)}
 READS = f.READ_PATHS | set(SEASON_FILES.values()) | {x.FILES[c] for c in MORE} | {
-    x.REPORT, LATEST_PATH, PREDICTIONS_PATH, NHL_LIVE, UK_EXAM, UK_LIVE, uk_path("TSL")} | XG_PATHS
+    x.REPORT, LATEST_PATH, PREDICTIONS_PATH, NHL_LIVE, UK_EXAM, UK_P1_EXAM, UK_LIVE} | XG_PATHS | {
+    path(c) for c in UK_LEAGUES for path in (uk_path, uk_current_path)}
 LOCKED = ("day", "kickoff", "home", "away", "probs", "ref", "goals", "computed", "results_until", "model", "p0")
 
 
@@ -87,6 +92,35 @@ def league_results(report):
     return report["leagues"]
 
 
+def new_model(store, code, data):
+    """P1 pour un championnat : fonction [(jour, club, club)] -> analyses, ou None si une donnée manque.
+
+    `data` : résultats officiels de la saison ; ses clubs sont reliés à ceux de football-data.co.uk.
+    """
+    try:
+        if not odds_live.passed(store.read(UK_P1_EXAM)[0]):
+            return None
+        live = store.read(UK_LIVE if code == "TSL" else uk_current_path(code))[0]
+        rows = odds_live.rows_of(code, store.read(uk_path(code))[0], live, store.at)
+        if code == "TSL":
+            names = data["teams"]
+        else:
+            now = [r for r in rows if r.season == CURRENT]
+            names = odds_live.link([(instant(r["kickoff"]).date(), *r["teams"], tuple(r["score"])) for r in data["results"]], now)
+        if set(names) != set(data["teams"]):
+            return None
+    except (odds_live.NotReady, StorageError, KeyError, TypeError, ValueError):
+        return None
+
+    def forecast(asked):
+        try:
+            found = odds_live.forecast(rows, CURRENT, {(d, names[h], names[a]) for d, h, a in asked})
+        except (odds_live.NotReady, KeyError, ValueError):
+            return {}
+        return {(d, h, a): found[d, names[h], names[a]] for d, h, a in asked}
+    return forecast
+
+
 def more_league(store, code, latest, matches, at):
     """Une ligue du second examen. Les clubs portent directement leur identifiant officiel."""
     data, _ = store.read(SEASON_FILES[code])
@@ -100,10 +134,12 @@ def more_league(store, code, latest, matches, at):
     need(len(clubs) == x.TEAMS[code] and len(before & set(clubs)) >= len(clubs) - (6 if code == "ELC" else 4), "Clubs non reconnus.")
     current = played(data, clubs, at)
     rows = history + current
-    xg = expected_goals(store, code, rows)
-    update_matches(matches, code, latest["leagues"][code], data, rows, clubs, at, xg)
+    p1 = new_model(store, code, data)
+    xg = None if p1 else expected_goals(store, code, rows)
+    update_matches(matches, code, latest["leagues"][code], data, rows, clubs, at, xg, p1)
     last = max((m.day for m in current), default=None)
-    return {"open": True, "xg": xg is not None, "results": len(current), "results_until": last.isoformat() if last else None}
+    return {"open": True, "p1": p1 is not None, "xg": xg is not None, "results": len(current),
+            "results_until": last.isoformat() if last else None}
 
 
 def turkish_league(store, report, latest, matches, at):
@@ -122,9 +158,10 @@ def turkish_league(store, report, latest, matches, at):
     before = {k for m in history if m.season == turkey_exam.EXAM for k in (m.home, m.away)}
     need(len(clubs) == 18 and len(before & set(clubs.values())) >= 15, "Clubs non reconnus.")
     current = played(data, clubs, at)
-    update_matches(matches, "TSL", latest["leagues"]["TSL"], data, history + current, clubs, at)
+    p1 = new_model(store, "TSL", data)
+    update_matches(matches, "TSL", latest["leagues"]["TSL"], data, history + current, clubs, at, p1=p1)
     last = max((m.day for m in current), default=None)
-    return {"open": True, "xg": False, "results": len(current), "results_until": last.isoformat() if last else None}
+    return {"open": True, "p1": p1 is not None, "xg": False, "results": len(current), "results_until": last.isoformat() if last else None}
 
 
 def club_ids(code, data, manifest, registry):
@@ -201,7 +238,7 @@ def fixtures(entry, code, at):
     return found
 
 
-def update_matches(matches, code, entry, data, rows, clubs, at, xg=None):
+def update_matches(matches, code, entry, data, rows, clubs, at, xg=None, p1=None):
     """Applique les règles d'enregistrement ; `matches` est modifié sur place."""
     mine = {k: e for k, e in matches.items() if e["code"] == code}
     results = {r["id"]: r for r in data["results"]}
@@ -223,6 +260,9 @@ def update_matches(matches, code, entry, data, rows, clubs, at, xg=None):
     today = at.date()
     before_today = [m for m in rows if m.day < today]
     full, morning = state_after(rows), state_after(before_today)
+    new = {}
+    if p1 and todo:
+        new = p1([(kick.date(), *(t["id"] for t in m["teams"])) for kick, m in todo.values()])
     if xg is not None:
         full_xg, morning_xg = state_after(rows, xg), state_after(before_today, xg)
     for day, group in groupby(sorted(todo.values(), key=lambda x: (x[0], x[1]["id"])), key=lambda x: x[0].date()):
@@ -241,14 +281,17 @@ def update_matches(matches, code, entry, data, rows, clubs, at, xg=None):
                 old["state"] = "reporte"
                 matches[f"{m['id']}@{old['day']}"] = old
                 old = None
-            value = found[pair]
+            value, until, model = found[pair], max(used).isoformat() if used else None, "P0" if xg is None else xg_model.NAME
+            better = new.get((day, *(t["id"] for t in m["teams"])))
+            if better:
+                value, until, model = {**value, "probs": better[0], "goals": better[1]}, better[2].isoformat(), odds_model.NAME
             stamp = at.isoformat()
             matches[m["id"]] = {
                 "id": m["id"], "code": code, "day": day.isoformat(), "kickoff": kick.isoformat(),
                 "home": m["teams"][0]["name"], "away": m["teams"][1]["name"], **value,
-                "model": "P0" if xg is None else xg_model.NAME, "p0": plain[pair]["probs"],
+                "model": model, "p0": plain[pair]["probs"],
                 "first": old["first"] if old else stamp, "computed": stamp,
-                "results_until": max(used).isoformat() if used else None,
+                "results_until": until,
                 "state": "avant", "result": None}
 
 
@@ -283,6 +326,7 @@ def exam_line(r):
 
 def run(store, at):
     need(hashlib.sha256(Path(b.__file__).read_bytes()).hexdigest() == f.MODEL_SHA, "Modèle modifié.")
+    store.at = at
     report, _ = store.read(f.REPORT)
     codes = passed_leagues(report)
     history, finals, _ = f.preflight(store)
@@ -306,9 +350,10 @@ def run(store, at):
         clubs = club_ids(code, data, manifest, registry)
         current = played(data, clubs, at)
         rows = history[code] + finals[code] + current
-        xg = expected_goals(store, code, rows)
-        update_matches(ledger["matches"], code, latest["leagues"][code], data, rows, clubs, at, xg)
-        leagues[code] = {"open": True, "xg": xg is not None, "results": len(current),
+        p1 = new_model(store, code, data)
+        xg = None if p1 else expected_goals(store, code, rows)
+        update_matches(ledger["matches"], code, latest["leagues"][code], data, rows, clubs, at, xg, p1)
+        leagues[code] = {"open": True, "p1": p1 is not None, "xg": xg is not None, "results": len(current),
                          "results_until": max((m.day for m in current), default=None)}
         if leagues[code]["results_until"]:
             leagues[code]["results_until"] = leagues[code]["results_until"].isoformat()
@@ -339,6 +384,10 @@ def run(store, at):
     check_locked(before, ledger["matches"], at)
     ledger.update(model="P0", model_sha256=f.MODEL_SHA, updated=at.isoformat(), leagues=leagues,
                   exam={**exam_summary(report, history, finals), **{c: exam_line(r) for c, r in others.items()}})
+    p1_report, _ = store.read(UK_P1_EXAM)
+    if odds_live.passed(p1_report):
+        ledger["exam_p1"] = {c: {"n": r["n"], "passed": r["passed"], "hits": r["hits"]["P1"], "ref_hits": r["hits"]["frequences"]}
+                             for c, r in p1_report["leagues"].items()}
     kept = copy.deepcopy(ledger.get("combos", {}))
     try:
         nhl, _ = store.read(NHL_LIVE)
