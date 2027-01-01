@@ -110,6 +110,27 @@ def live(ledger, trial=None):
             "ref_hits": sum(outcome(e["result"]) == pick(e["ref"]) for e in done)}
 
 
+SURE = 65  # chance affichée à partir de laquelle un favori entre dans « Les plus sûrs »
+SURE_PAST = {"season": "2024-25 et 2025-26", "hits": 706, "n": 900}  # test rétrospectif du modèle P1, huit championnats
+
+
+def sure(ledger, at):
+    """Favoris nets à venir, hors ligues à l'essai : jour -> analyses, la plus nette d'abord."""
+    days = {}
+    for e in (ledger or {}).get("matches", {}).values():
+        if (e["state"] == "avant" and datetime.fromisoformat(e["kickoff"]) > at and is_open(ledger, e["code"])
+                and max(percents(e["probs"])) >= SURE):
+            days.setdefault(e["day"], []).append(e)
+    return {d: sorted(days[d], key=lambda e: (-max(e["probs"]), e["kickoff"], e["id"])) for d in sorted(days)}
+
+
+def sure_record(ledger):
+    """Bons résultats et total de ces favoris, tels qu'annoncés avant le match."""
+    done = [e for e in (ledger or {}).get("matches", {}).values() if e["state"] == "termine" and not is_trial(ledger, e["code"])
+            and max(percents(e["probs"])) >= SURE]
+    return sum(outcome(e["result"]) == pick(e["probs"]) for e in done), len(done)
+
+
 def new_exam(ledger):
     """Examen du modèle P1, août à décembre 2026."""
     return list(ledger.get("exam_p1", {}).items()) if ledger else []

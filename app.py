@@ -241,6 +241,34 @@ def show_combos(day):
           "Ce n'est pas un conseil de pari.")
 
 
+def sure_line(e):
+    """Un favori net : heure, équipes, chance de l'équipe en gras."""
+    best = journal.favourite(e)
+    names = "".join(f"<span>{'<b>' if best == i * 2 else ''}{txt(journal.short(n))}{'</b>' if best == i * 2 else ''}</span>"
+                    for i, n in enumerate((e["home"], e["away"])))
+    return (f'<div class="t-match"><small>{stamp(e["kickoff"]).strftime("%H:%M")}</small>'
+            f'<span>{names}</span><i>{perf.percents(e["probs"])[best]}</i></div>')
+
+
+def show_sure():
+    """Favoris les plus nets du prochain jour, les jours suivants repliés."""
+    days = perf.sure(ledger, now())
+    if not days:
+        return False
+    first, *later = days
+    day = date.fromisoformat(first)
+    section("Les plus sûrs, " + ("aujourd’hui" if day == TODAY else label(day).lower()))
+    st.html("".join(map(sure_line, days[first])))
+    if later:
+        with st.expander("Voir les jours suivants"):
+            st.html("".join(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>' + "".join(map(sure_line, days[d])) for d in later))
+    good, total = perf.sure_record(ledger)
+    past = perf.SURE_PAST
+    small(f"Favoris à {perf.SURE}{journal.NB}% ou plus. Testé sur deux saisons passées : {perf.rate(past['hits'], past['n'])} de réussite, donc environ un raté sur cinq. "
+          + (f"En direct : {good} sur {total}. " if total else "") + "Leurs cotes sont petites : rien ne prouve que parier dessus rapporte.")
+    return True
+
+
 def duel(kicker, home, away, p, more=False):
     """Un match à deux issues : heure, équipes, chance du favori en gras."""
     best = 0 if p >= .5 else 1
@@ -269,6 +297,7 @@ with agenda:
     next_combos = min((date.fromisoformat(d) for d in ((ledger or {}).get("combos") or {}) if d >= TODAY.isoformat()), default=None)
     if next_combos:
         show_combos(next_combos)
+    if show_sure() or next_combos:
         section("Les matchs")
     dates = [TODAY + timedelta(days=n) for n in range(7)]
     older = {date.fromisoformat(m["day"]) for m in matches if date.fromisoformat(m["day"]) < TODAY}
@@ -385,6 +414,10 @@ with record:
         if live["n"] < 100:
             small("Moins de 100 matchs : trop peu pour juger le modèle.")
         st.html("".join(row(line, detail) for line, detail in live["last"]))
+    good, total = perf.sure_record(ledger)
+    section("Les plus sûrs, en direct")
+    st.html(row("Bons résultats", f"{good} sur {total}" if total else "aucun match terminé")
+            + row("Test " + perf.SURE_PAST["season"], f"{perf.SURE_PAST['hits']} sur {perf.SURE_PAST['n']}"))
     for code in LEAGUES:
         if perf.is_trial(ledger, code):
             test = perf.live(ledger, code)
