@@ -42,6 +42,7 @@ def nhl_goalies_path(season):
 
 
 NHL_REPORT = "history/nhl/report.json"
+SAMPLE_ODDS = "history/odds/sample-2025-26.json"  # Odds-API.io, CC BY 4.0
 NHL_LIVE = "history/nhl/live-2026.json"
 NHL_CLAIM, NHL_EXAM = "history/nhl/exam-claim.json", "history/nhl/exam-report.json"
 NHL_PATHS = {f(y) for y in range(2018, 2027) for f in (nhl_path, nhl_goalies_path)} | {NHL_REPORT, NHL_CLAIM, NHL_EXAM, NHL_LIVE}
@@ -75,7 +76,7 @@ def uk_current_path(code):
 
 
 UK_PATHS = {f(c) for c in UK_LEAGUES for f in (uk_path, uk_current_path)} | {
-    UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE, UK_P1_CLAIM, UK_P1_EXAM}
+    UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE, UK_P1_CLAIM, UK_P1_EXAM, SAMPLE_ODDS}
 
 
 class StorageError(Exception):
