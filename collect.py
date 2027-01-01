@@ -292,6 +292,10 @@ def read_league(client, code, info, day, old, warnings, history=None):
     if season.get("endDate") and season["endDate"] < day.isoformat():
         return dict(state="Intersaison", read=now().isoformat(), matches=[])
     payload = client.read(f"/{code}/matches")
+    # Nouvelle saison annoncée sans calendrier (Brésil en décembre et janvier) : intersaison, pas une panne.
+    if payload.get("matches") == [] and ((season.get("startDate") or "") > day.isoformat()
+                                         or code == "BSA" and day.month in (12, 1)):
+        return dict(state="Intersaison", read=now().isoformat(), matches=[])
     if not isinstance(payload.get("matches"), list) or not payload["matches"]:
         raise FeedError("Saison sans calendrier exploitable")
     if history is not None and code in CODES:
