@@ -5,6 +5,7 @@ import performance as perf
 
 NB = "\u00a0"
 SHORT = {
+    "Buyuksehyr": "Basaksehir", "Goztep": "Göztepe", "Fenerbahce": "Fenerbahçe", "Genclerbirligi": "Gençlerbirligi",
     "Brighton & Hove Albion FC": "Brighton", "Coventry City FC": "Coventry", "Hull City AFC": "Hull",
     "Ipswich Town FC": "Ipswich", "Leeds United FC": "Leeds", "Manchester City FC": "Man. City",
     "Manchester United FC": "Man. United", "Newcastle United FC": "Newcastle",

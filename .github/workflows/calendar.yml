@@ -24,6 +24,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Relever la Süper Lig (deux fois par semaine)
+        continue-on-error: true
+        env:
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E turkey_live.py
       - name: Collecter et enregistrer uniquement dans le dépôt de données privé
         id: collecte
         env:

@@ -10,6 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
+import turkey_live
 from private_store import PrivateStore, StorageError
 from season_store import BACKFILL, CURRENT, CODES, SeasonError, season_path, snapshot, ensure_no_loss, season_status
 
@@ -165,6 +166,13 @@ def trusted_tff(url, verified, at):
             and timedelta(0) <= at-verified <= timedelta(hours=24))
 
 
+def trusted_tr(m, at):
+    """Fédération turque (24 h) ou football-data.co.uk (cinq jours, deux relevés par semaine)."""
+    read = stamp(m.get("read"))
+    return (trusted_tff(m.get("source"), read, at)
+            or m.get("source") == turkey_live.SOURCE and bool(read) and timedelta(0) <= at-read <= turkey_live.KEEP)
+
+
 def unique_events(items):
     by_id, by_pair = {}, {}
     for m in items:
@@ -181,7 +189,7 @@ def unique_events(items):
 def visible_turkey(events, at):
     return unique_events([m for m in events if m.get("confirmed") is True
                           and m.get("time") and m.get("code") == "TSL"
-                          and trusted_tff(m.get("source"), stamp(m.get("read")), at)])
+                          and trusted_tr(m, at)])
 
 
 def turkey(day, records=None):
@@ -233,7 +241,7 @@ def validate_snapshot(batch):
                         or len(event["teams"]) != 2):
                     raise ValueError
                 if code == "TSL" and not (event.get("confirmed") is True and event.get("time")
-                        and trusted_tff(event.get("source"), stamp(event.get("read")), stamp(batch["created"]))):
+                        and trusted_tr(event, stamp(batch["created"]))):
                     raise ValueError
                 if event["score"] is not None and event["status"] != "Terminé":
                     raise ValueError
@@ -311,7 +319,7 @@ def read_league(client, code, info, day, old, warnings, history=None):
     return entry
 
 
-def collect(client, previous=None, turkey_records=None, history=None):
+def collect(client, previous=None, turkey_records=None, history=None, turkey_season=None):
     at = now()
     today = at.date()
     previous = previous or {}
@@ -325,7 +333,8 @@ def collect(client, previous=None, turkey_records=None, history=None):
         old = previous.get(code, {})
         if code == "TSL":
             try:
-                result[code] = turkey(today, turkey_records)
+                live = turkey_live.entry(turkey_season, today, now()) if isinstance(turkey_season, dict) else None
+                result[code] = live or turkey(today, turkey_records)
             except (FeedError, AttributeError, OSError, ValueError, TypeError, KeyError):
                 warnings.append("TSL · fichier invalide, dates non confirmées masquées")
                 result[code] = dict(state=EMPTY_TR, read=None, matches=[])
@@ -440,7 +449,7 @@ def main():
         new["freshness"] = season_status(new, now().date())
         store.write_season(path, new, sha)
         return new["freshness"]["stale"]
-    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records, save_history))
+    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records, save_history, store.read_turkey_live()))
     serialized = json.dumps(batch, ensure_ascii=False)
     if key in serialized or token in serialized:
         raise FeedError("Lot refusé pour protéger les identifiants")
