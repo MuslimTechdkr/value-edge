@@ -90,6 +90,10 @@ def read_batch():
         return None, "Calendrier illisible. Relance les contrôles GitHub Actions."
 
 
+TRIAL_NOTE = ("Examen raté : 42 bons résultats sur 100, autant qu'en choisissant toujours l'équipe à domicile. "
+              "Ces chiffres n'aident pas à trouver le vainqueur. Ils ne comptent pas dans les combinés.")
+
+
 def row(left, right):
     return f'<div class="j-row"><span><b>{txt(left)}</b></span><span>{txt(right)}</span></div>'
 
@@ -138,8 +142,10 @@ def details(item, info):
                       if all(n is not None for n in [pos, pts, played]) else ND)
     st.html(fields + row("Journée", item.get("matchday"))
             + (row("Arbitre", item["referee"]) if item.get("referee") else ""))
+    if perf.is_trial(ledger, item["code"]):
+        st.html(f'<div class="j-box"><b>À l\'essai.</b> {txt(TRIAL_NOTE)}</div>')
     if e and any(e["promoted"]):
-        small("Club promu cette saison : peu de résultats connus, analyse moins précise.")
+        small("Nouveau club dans ce championnat cette saison : peu de résultats connus, analyse moins précise.")
     if e:
         st.html(f'<div class="j-box">{txt(perf.WARNING)} Le modèle ne connaît ni les absences, ni les compositions, ni les cotes.</div>')
     if item["code"] == "TSL":
@@ -281,7 +287,8 @@ with agenda:
     show = [m for m in matches if m["day"] == selected.isoformat() and league in ("ALL", m["code"])
             and (slot == "Toutes les heures" or (m["time"] and start <= int(m["time"][:2]) < end))]
     show.sort(key=lambda m: (m["time"] or "99:99", m["code"], m["id"]))
-    analysed = [m for m in show if perf.find(ledger, m)]
+    trial = [m for m in show if perf.is_trial(ledger, m["code"]) and perf.find(ledger, m)]
+    analysed = [m for m in show if perf.find(ledger, m) and m not in trial]
     if analysed:
         with st.container(key="grille-analyses"):
             for match in analysed:
@@ -293,7 +300,13 @@ with agenda:
         names = [LEAGUES[c] for c in LEAGUES if perf.is_open(ledger, c)]
         st.html(f"""<div class="j-box"><b>Pas d'analyse fiable ce jour.</b>
             {txt("Championnats analysés : " + ", ".join(names) + ".") if names else ""}</div>""")
-    others = [m for m in show if m not in analysed]
+    if trial:
+        section("À l'essai : " + ", ".join(dict.fromkeys(LEAGUES[m["code"]] for m in trial)))
+        st.html(f'<div class="j-box">{txt(TRIAL_NOTE)}</div>')
+        with st.container(key="grille-essai"):
+            for match in trial:
+                tile(match)
+    others = [m for m in show if m not in analysed and m not in trial]
     if others:
         section("Ailleurs, sans analyse" if analysed or next_combos else "Les matchs")
         with st.container(key="grille-autres"):
@@ -368,6 +381,12 @@ with record:
         if live["n"] < 100:
             small("Moins de 100 matchs : trop peu pour juger le modèle.")
         st.html("".join(row(line, detail) for line, detail in live["last"]))
+    for code in LEAGUES:
+        if perf.is_trial(ledger, code):
+            test = perf.live(ledger, code)
+            section(f"{LEAGUES[code]} à l'essai, en direct")
+            st.html(row("Bons résultats du modèle", f"{test['hits']} sur {test['n']}" if test["n"] else "aucun match terminé")
+                    + (row("Issue la plus fréquente", f"{test['ref_hits']} sur {test['n']}") if test["n"] else ""))
     tally = sports.hockey_record(nhl)
     section("Hockey, en direct")
     st.html(row("Bons résultats du modèle", f"{tally['hits']} sur {tally['n']}" if tally["n"] else "aucun match terminé")
@@ -410,6 +429,8 @@ with infos:
             state = "Archive du " + instant(entry.get("read"))
         if perf.is_open(ledger, code):
             state += ", analysé"
+        elif perf.is_trial(ledger, code):
+            state += ", à l'essai"
         elif ledger and ledger["leagues"].get(code, {}).get("exam") == "rate":
             state += ", examen raté"
         lines += row(name, state)
@@ -421,7 +442,7 @@ with infos:
     st.markdown("**Comment lire une analyse**")
     st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir des buts marqués et encaissés, à domicile et à l’extérieur, et de la qualité des occasions (buts attendus, ou xG) pour les matchs de plus de 30 jours. Les matchs récents comptent davantage. Il ne connaît ni les blessures, ni les compositions, ni les cotes.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
-    st.write("Les autres championnats ont raté l’examen ou manquent de données : seul leur calendrier est affiché. Aucun conseil de mise n’est proposé.")
+    st.write("La Championship a raté l’examen : ses analyses sont affichées à l’essai, à part. Les autres championnats manquent de données : seul leur calendrier est affiché. Aucun conseil de mise n’est proposé.")
     st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket s’ajoutera si son modèle réussit son essai. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
     st.write("Pour la NHL, le modèle donne une note à chaque équipe à partir des buts et des buts attendus, avec l’avantage du terrain et la fatigue d’un match la veille.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")

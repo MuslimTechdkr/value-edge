@@ -35,8 +35,13 @@ def is_open(ledger, code):
     return bool(ledger and ledger["leagues"].get(code, {}).get("open"))
 
 
+def is_trial(ledger, code):
+    """Examen raté, analyses affichées « à l'essai » et comptées à part."""
+    return bool(ledger and ledger["leagues"].get(code, {}).get("trial"))
+
+
 def find(ledger, item):
-    if not is_open(ledger, item["code"]):
+    if not (is_open(ledger, item["code"]) or is_trial(ledger, item["code"])):
         return None
     e = ledger["matches"].get(item["id"])
     return e if e and e["day"] == item["day"] and e["state"] != "reporte" else None
@@ -65,7 +70,7 @@ def sentence(e):
 def why_missing(ledger, item):
     if not ledger or not ledger["leagues"]:
         return "Analyse non disponible pour le moment."
-    if not is_open(ledger, item["code"]):
+    if not (is_open(ledger, item["code"]) or is_trial(ledger, item["code"])):
         if ledger["leagues"].get(item["code"], {}).get("exam") == "rate":
             return "Pas d'analyse : le modèle a raté son examen sur ce championnat."
         return "Pas d'analyse : le modèle n'a pas été testé sur ce championnat."
@@ -89,8 +94,10 @@ def rate(k, n):
     return f"{round(100 * k / n)} %" if n else "—"
 
 
-def live(ledger):
-    done = [e for e in ledger["matches"].values() if e["state"] == "termine"] if ledger else []
+def live(ledger, trial=None):
+    """Bilan des ligues ouvertes, ou de la seule ligue à l'essai demandée."""
+    done = [e for e in ledger["matches"].values() if e["state"] == "termine"
+            and (e["code"] == trial if trial else not is_trial(ledger, e["code"]))] if ledger else []
     done.sort(key=lambda e: (e["kickoff"], e["id"]), reverse=True)
     last = []
     for e in done[:20]:

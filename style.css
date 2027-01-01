@@ -17,7 +17,7 @@
 .j-num {display: block; font-size: 34px; line-height: 42px; font-weight: 800; font-variant-numeric: tabular-nums}
 .j-red {color: #ffe05c}
 .j-odds {display: grid; grid-template-columns: 1fr 1fr 1fr; border-bottom: 1px solid #4b8465}
-.j-odds div {padding: 8px 6px 8px 0; font-size: 15px; line-height: 20px; overflow-wrap: anywhere}
+.j-odds div {padding: 8px 4px 8px 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere}
 .j-two {display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; font-size: 15px; line-height: 20px}
 
 /* Les deux combinés, puis leurs équipes placées comme des joueurs. */
@@ -32,6 +32,12 @@
 .t-line {display: flex; justify-content: space-around; padding: 4px 0}
 .t-line div {flex: 0 1 33.3%; min-width: 0; text-align: center; font-size: 15px; line-height: 19px; font-weight: 700; overflow-wrap: anywhere}
 .t-line i {display: block; box-sizing: border-box; width: 42px; height: 42px; margin: 0 auto 1px; padding-top: 8px; border-radius: 50%; background: #fff; color: #0b4a2c; font-style: normal; font-size: 20px; line-height: 30px; font-weight: 800; font-variant-numeric: tabular-nums}
+/* Contour de la couleur du terrain : les lignes ne coupent plus les noms. */
+.t-foot {--sol: #0f5b37}
+.t-basket {--sol: #d99a5b}
+.t-hockey {--sol: #eef6fa}
+.t-line div {text-shadow: 0 0 2px var(--sol), 0 0 2px var(--sol), 0 0 4px var(--sol), 0 0 4px var(--sol), 0 0 6px var(--sol), 0 0 6px var(--sol)}
+.t-line i {text-shadow: none}
 .t-basket i, .t-hockey i {background: #1a1a1a; color: #fff}
 .t-foot .t-jour {color: #ffe05c}
 .t-basket .t-jour, .t-hockey .t-jour {color: inherit}

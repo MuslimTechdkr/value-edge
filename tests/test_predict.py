@@ -170,11 +170,31 @@ class RulesTests(unittest.TestCase):
 
     def test_only_passed_leagues_open(self):
         trouble, opened, book = self.run_leagues()
-        self.assertEqual((trouble, sorted(opened)), ([], ["BL1", "DED", "PD", "PPL", "SA"]))
-        self.assertEqual(book["leagues"]["ELC"], {"open": False, "exam": "rate"})
+        self.assertEqual((trouble, sorted(opened)), ([], ["BL1", "DED", "ELC", "PD", "PPL", "SA"]))
+        self.assertEqual(book["leagues"]["ELC"], {"open": False, "trial": True, "exam": "rate"})
         self.assertEqual(book["leagues"]["BSA"], {"open": False, "exam": "reussi"})
-        self.assertIn("raté son examen", perf.why_missing(book, {"code": "ELC"}))
+        self.assertIn("avant ce match", perf.why_missing(book, {"code": "ELC"}))
         self.assertFalse(book["exam"]["ELC"]["passed"])
+
+    def test_trial_league_is_kept_apart(self):
+        e = {"id": "fd:7", "code": "ELC", "day": "2027-01-02", "state": "termine", "result": [1, 0], "probs": [.9, .05, .05], "ref": [.4, .3, .3],
+             "home": "A", "away": "B", "kickoff": "2027-01-02T12:00:00+00:00"}
+        book = {"leagues": {"ELC": {"open": False, "trial": True}}, "matches": {"fd:7": e}}
+        self.assertEqual((perf.live(book)["n"], perf.live(book, "ELC")["n"]), (0, 1))
+        self.assertIs(perf.find(book, e), e)
+        waiting = {**e, "state": "avant", "result": None}
+        book["matches"] = {k: {**waiting, "id": k} for k in "abc"}
+        p.combos.update(book, AT)
+        self.assertEqual(book["combos"], {})
+
+    def test_unconfirmed_time_only_for_trial_and_locked_early(self):
+        def entry(code):
+            return {"matches": [{"id": "fd:7", "code": code, "day": "2027-01-02", "time": None, "status": "Horaire à confirmer",
+                                 "teams": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]}]}
+        morning = p.instant("2027-01-02T10:54:00+00:00")
+        self.assertEqual(p.fixtures(entry("PL"), "PL", morning), {})
+        self.assertEqual(p.fixtures(entry("ELC"), "ELC", morning)["fd:7"][0].hour, 11)
+        self.assertEqual(p.fixtures(entry("ELC"), "ELC", morning + timedelta(minutes=1)), {})
 
     def test_one_broken_league_does_not_touch_the_rest(self):
         trouble, _, book = self.run_leagues(broken=("SA",))
