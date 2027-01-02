@@ -295,10 +295,14 @@ class DisplayTests(unittest.TestCase):
         self.assertFalse(app.exception)
         html = self.text(app)
         self.assertNotIn("Club <A>", html)
-        self.assertIn("**Club A**", app.button[0].label)
-        self.assertIn("`60`", app.button[0].label)
+        self.assertIn("Club A – Club B", app.button[0].label)
+        for word in ("Club A</strong>", "1 · 60\u00a0%", "N · 25\u00a0%", "2 · 15\u00a0%", "Club A ou nul</span><b class=q-net>85\u00a0%"):
+            self.assertIn(word, html)
         app.button[0].click().run()
         self.assertFalse(app.exception)
+        html = self.text(app)
+        self.assertIn("Cotes du marché non disponibles", html)  # aucune cote inventée
+        self.assertNotIn("Écart</th>", html)
 
     def test_combos_are_the_first_thing_shown(self):
         day = c.now().date() + timedelta(days=2)
@@ -312,10 +316,10 @@ class DisplayTests(unittest.TestCase):
         html = self.text(app)
         self.assertIn("49\u00a0%", html)
         self.assertNotIn("34\u00a0%", html.split("Test sur")[0])
-        self.assertIn('<div class=t-jour><i>70</i>Club &lt;A&gt;</div><div class=t-jour><i>70</i>Club B</div>', html)
-        self.assertIn("Les 2 en jaune, cote 2,04", html)
+        self.assertIn('<span>Club &lt;A&gt; <b>70</b></span><span>Club B <b>70</b></span>', html)
+        self.assertIn("2 équipes, cote juste 2,04", html)
         self.assertNotIn("Club <A>", html)
-        self.assertLess(html.index("Cascadeur"), html.index("Les matchs"))
+        self.assertLess(html.index("Cascadeur"), html.index("q-teams"))  # avant tout match
 
     def test_new_token_is_used_immediately(self):
         seen = []
