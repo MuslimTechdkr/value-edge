@@ -62,7 +62,8 @@ class Client:
         if suffix != "" and suffix not in {
             f"/{c}/{resource}" for c in LEAGUES if c != "TSL"
             for resource in ("matches", "standings")
-        } | {f"/{c}/matches?season=2025" for c in CODES} | {f"/{c}/matches?season={s[:4]}" for c, s in BACKFILL}:
+        } | {f"/{c}/matches?season=2025" for c in CODES} | {f"/{c}/matches?season={s[:4]}" for c, s in BACKFILL} | {
+                f"/{c}/scorers?limit=20" for c in CODES}:
             raise FeedError("Ressource non autorisée")
         url = "https://api.football-data.org/v4/competitions" + suffix
         for attempt in range(3):

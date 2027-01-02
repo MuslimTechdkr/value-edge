@@ -61,6 +61,15 @@ jobs:
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
         run: python -E stats_live.py
+      - name: Proposer les buteurs probables avant match
+        # Plus court que les cinq minutes de sécurité avant match : un calcul trop long n'écrit rien.
+        timeout-minutes: 4
+        if: steps.collecte.outputs.skipped != 'true'
+        continue-on-error: true
+        env:
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+          VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+        run: python -E scorers.py
       - name: Signaler un lot partiel
         if: steps.collecte.outputs.partial == 'true'
         run: |

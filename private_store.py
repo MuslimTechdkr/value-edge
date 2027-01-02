@@ -80,7 +80,8 @@ def stats_path(code):
 
 
 STATS_LIVE = "history/stats/live.json"
-STATS_PATHS = {stats_path(c) for c in ("PL", "PD", "SA", "BL1", "FL1")} | {STATS_LIVE}
+SCORERS_PATH = "history/scorers/live.json"
+STATS_PATHS = {stats_path(c) for c in ("PL", "PD", "SA", "BL1", "FL1")} | {STATS_LIVE, SCORERS_PATH}
 UK_PATHS = {f(c) for c in UK_LEAGUES for f in (uk_path, uk_current_path)} | {
     UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE, UK_P1_CLAIM, UK_P1_EXAM, SAMPLE_ODDS}
 
@@ -235,6 +236,11 @@ def read_predictions_for_app(token):
 def read_stats_for_app(token):
     """Lecture seule : fautes, tirs et cartons attendus."""
     return PrivateStore(token)._read(STATS_LIVE)[0] if token else None
+
+
+def read_scorers_for_app(token):
+    """Lecture seule : buteurs probables."""
+    return PrivateStore(token)._read(SCORERS_PATH)[0] if token else None
 
 
 def read_hockey_for_app(token):
