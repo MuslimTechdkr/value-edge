@@ -301,8 +301,11 @@ def read_league(client, code, info, day, old, warnings, history=None):
         raise FeedError("Saison sans calendrier exploitable")
     if history is not None and code in CODES:
         try:
-            if history(code, payload) is True:
+            kept = history(code, payload)
+            if kept is True:
                 warnings.append(f"{code} · historique privé · saison trop ancienne")
+            elif kept in KEPT:
+                warnings.append(f"{code} · historique privé · {kept}")
         except (SeasonError, StorageError):
             warnings.append(f"{code} · historique privé · ancien relevé conservé")
     entry = dict(read=now().isoformat(), state="Calendrier reçu", matches=[])
@@ -384,8 +387,41 @@ PUBLIC_STATES = {"Calendrier reçu", "Intersaison", "Indisponible", EMPTY_TR,
                  "Confirmations partielles"}
 
 
+# Historique d'une ligue refusé une fois : la version de moins de douze heures reste utilisée, sans alerte.
+GRACE = timedelta(hours=12)
+KEPT = ("relevé récent conservé, réponse incohérente", "relevé récent conservé, enregistrement impossible")
+
+
 def freshness_advisory(warning):
-    return warning in {f"{code} · historique privé · saison trop ancienne" for code in CODES}
+    return warning in {f"{code} · historique privé · {x}" for code in CODES for x in ("saison trop ancienne", *KEPT)}
+
+
+def history_saver(store, secrets):
+    """Enregistre les résultats d'une saison. Un refus passager est toléré tant que l'ancien relevé est récent."""
+    def save(code, payload):
+        path = season_path(code, CURRENT)
+        old, sha = store.read_season(path)
+        read = stamp((old or {}).get("retrieved_at"))
+        recent = read is not None and timedelta(0) <= now() - read < GRACE
+        try:
+            new = snapshot(code, CURRENT, payload, now())
+            ensure_no_loss(old, new)
+        except SeasonError:
+            if recent:
+                return KEPT[0]
+            raise
+        serialized = json.dumps(new, ensure_ascii=False)
+        if any(s in serialized for s in secrets):
+            raise SeasonError("Lot refusé pour protéger les identifiants")
+        new["freshness"] = season_status(new, now().date())
+        try:
+            store.write_season(path, new, sha)
+        except StorageError:
+            if recent:
+                return KEPT[1]
+            raise
+        return new["freshness"]["stale"]
+    return save
 
 
 def blocking_warnings(warnings):
@@ -405,8 +441,10 @@ def report(batch, at):
         if entry.get("rank_error"):
             state += " · classement indisponible"
         warnings = [w for w in batch["warnings"] if isinstance(w, str) and w.startswith(code + " ·")]
-        if any(freshness_advisory(w) for w in warnings):
+        if any(w.endswith("saison trop ancienne") and freshness_advisory(w) for w in warnings):
             state += " · avertissement : historique trop ancien"
+        if any(w.endswith(KEPT) and freshness_advisory(w) for w in warnings):
+            state += " · historique récent conservé"
         warnings = blocking_warnings(warnings)
         if warnings:
             # Les catégories sont constantes : même un message hostile ne peut fuir.
@@ -443,18 +481,7 @@ def main():
                 print("skipped=true", file=f)
         return
     records = store.read_turkey()
-    def save_history(code, payload):
-        path = season_path(code, CURRENT)
-        new = snapshot(code, CURRENT, payload, now())
-        old, sha = store.read_season(path)
-        ensure_no_loss(old, new)
-        serialized = json.dumps(new, ensure_ascii=False)
-        if key in serialized or token in serialized:
-            raise SeasonError("Lot refusé pour protéger les identifiants")
-        new["freshness"] = season_status(new, now().date())
-        store.write_season(path, new, sha)
-        return new["freshness"]["stale"]
-    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records, save_history, store.read_turkey_live()))
+    batch = validate_snapshot(collect(Client(key), previous["leagues"] if previous else {}, records, history_saver(store, (key, token)), store.read_turkey_live()))
     serialized = json.dumps(batch, ensure_ascii=False)
     if key in serialized or token in serialized:
         raise FeedError("Lot refusé pour protéger les identifiants")
