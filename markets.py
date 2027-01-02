@@ -46,6 +46,14 @@ def more_than(mean, most):
     return 1 - sum(math.exp(-mean) * mean ** k / math.factorial(k) for k in range(most + 1))
 
 
+def double_and_goals(goals, home):
+    """Chance que l'équipe ne perde pas et qu'il y ait au moins deux buts dans le match."""
+    mine, other = goals if home else goals[::-1]
+    chance = lambda mean, k: math.exp(-mean) * mean ** k / math.factorial(k)
+    p = sum(chance(mine, i) * chance(other, j) for i in range(15) for j in range(i + 1) if i + j > 1)
+    return adjust(p, .999, .231)
+
+
 def team(mean):
     """Chances qu'une équipe marque à elle seule au moins 1, 2 ou 3 buts."""
     return {name: adjust(more_than(mean, most), a, b) for name, (most, a, b) in TEAM.items()}

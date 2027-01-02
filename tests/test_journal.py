@@ -22,6 +22,14 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(j.short(name), wanted)
         self.assertEqual(j.plain("A*B [x](y) :red"), r"A\*B \[x\]\(y\) \:red")
 
+    def test_double_chance(self):
+        home, away = entry([.55, .25, .2]), entry([.1, .3, .6])
+        self.assertEqual((perf.double(home), perf.double(home, 2), perf.double(away)), (80, 45, 90))
+        rows = [entry(p, state="termine", result=r, code=c) for p, r, c in (
+            ([.55, .25, .2], [1, 1], "PL"), ([.55, .25, .2], [0, 1], "PL"), ([.1, .3, .6], [0, 2], "PL"), ([.4, .3, .3], [1, 0], "PL"), ([.55, .25, .2], [1, 0], "ELC"))]
+        ledger = {"leagues": {"PL": {"open": True}, "ELC": {"trial": True}}, "matches": dict(enumerate(rows))}
+        self.assertEqual((perf.double_record(ledger), perf.double_record(None)), ((2, 3), (0, 0)))
+
     def test_surest_matches(self):
         def one(i, probs, hour=15, code="PL", **extra):
             return {**entry(probs, **extra), "id": str(i), "code": code, "day": "2027-01-02", "kickoff": f"2027-01-02T{hour}:00:00+00:00"}

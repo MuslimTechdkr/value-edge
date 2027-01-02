@@ -123,6 +123,16 @@ def odds(e):
     st.html(f'<div class="j-odds">{cells}</div>')
 
 
+def double_rows(e):
+    """Double chance de chaque équipe, puis la variante avec au moins deux buts pour la plus probable."""
+    names = {i: journal.short(e[k]) for i, k in ((0, "home"), (2, "away"))}
+    first = perf.side(e)
+    html = "".join(row(f"{names[i]} ou nul", f"{perf.double(e, i)}{journal.NB}%") for i in (first, 2 - first))
+    if markets.usable(ledger, e):
+        html += row(f"{names[first]} ou nul, et 2 buts ou plus", f"{100 * markets.double_and_goals(e['goals'], first == 0):.0f}{journal.NB}%")
+    return html
+
+
 @st.dialog("Fiche du match")
 def details(item, info):
     home, away = (journal.short(t["name"]) for t in item["teams"])
@@ -135,6 +145,7 @@ def details(item, info):
     if e:
         odds(e)
         st.html(f"<div>{txt(perf.sentence({**e, "home": home, "away": away}))}</div>")
+        st.html(f'<div class="j-h2">Double chance</div>{double_rows(e)}')
         goals = " – ".join(f"{g:.1f}".replace(".", ",") for g in e["goals"])
         fields = (row("Buts attendus", goals) + row("Analyse calculée", instant(e["computed"]))
                   + row("Résultats jusqu'au", perf.short_day(e["results_until"])))
@@ -162,11 +173,12 @@ def details(item, info):
 
 
 def tile(item):
-    """Bouton d'un match : heure, deux clubs, chiffre de l'issue la plus probable ou score."""
+    """Bouton d'un match : heure, deux clubs, puis victoire, nul et double chance de l'équipe la plus probable, ou score."""
     e, info = perf.find(ledger, item), coverage[item["code"]]
     names = [journal.plain(journal.short(t["name"])) for t in item["teams"]]
     best = journal.favourite(e) if e else None
-    teams = " ".join(f"**{n}**" if best == i * 2 else f":small[{n}]" for i, n in enumerate(names))
+    bold = perf.side(e) if e and not item.get("score") else best
+    teams = " ".join(f"**{n}**" if bold == i * 2 else f":small[{n}]" for i, n in enumerate(names))
     status = item.get("time") or "Heure à confirmer"
     if item["status"] != "Programmé":
         status = item["status"]
@@ -177,14 +189,22 @@ def tile(item):
         kind, number = "score", f"{item['score'][0]}–{item['score'][1]}"
         if e and e["state"] == "termine":
             status += ", modèle : " + ("bon" if perf.outcome(e["result"]) == best else "raté")
+            if perf.outcome(e["result"]) == 1 != best:
+                status += ", double chance bonne"
     elif e:
-        number = str(perf.percents(e["probs"])[best])
+        parts, both = perf.percents(e["probs"]), perf.double(e)
+        kind = "trionet" if both >= perf.DOUBLE else "trio"
+        number = f"{parts[bold]}` `{parts[1]}` `{both}"
         if best == 1:
             status += ", nul favori"
     status += " " + LEAGUES[item["code"]]
     text = f"*{journal.plain(status)}* {teams}" + (f" `{number}`" if number else "")
     if st.button(text, key=f"{kind}-{item['id']}", width="stretch"):
         details(item, info)
+
+
+def trio_head():
+    st.html('<div class="t-mk t-mkh"><span></span><i>Gagne</i><i>Nul</i><i>Gagne ou nul</i></div>')
 
 
 def pick_of(x):
@@ -538,10 +558,12 @@ with agenda:
     trial = [m for m in show if perf.is_trial(ledger, m["code"]) and perf.find(ledger, m)]
     analysed = [m for m in show if perf.find(ledger, m) and m not in trial]
     if analysed:
+        if any(not m.get("score") for m in analysed):
+            trio_head()
         with st.container(key="grille-analyses"):
             for match in analysed:
                 tile(match)
-        small("Le chiffre est la chance, en %, de l'équipe en gras. " + perf.WARNING)
+        small(f"Chances, en %, de l'équipe en gras. « Gagne ou nul » est la double chance, en jaune à partir de {perf.DOUBLE}. Touche un match pour voir l'autre équipe. " + perf.WARNING)
         if league == "ALL" and slot == "Toutes les heures" and selected != next_combos:
             show_combos(selected)
     elif show or not ahead:
@@ -551,6 +573,8 @@ with agenda:
     if trial:
         section("À l'essai : " + ", ".join(dict.fromkeys(LEAGUES[m["code"]] for m in trial)))
         st.html(f'<div class="j-box">{txt(TRIAL_NOTE)}</div>')
+        if any(not m.get("score") for m in trial):
+            trio_head()
         with st.container(key="grille-essai"):
             for match in trial:
                 tile(match)
@@ -635,6 +659,10 @@ with record:
         if live["n"] < 100:
             small("Moins de 100 matchs : trop peu pour juger le modèle.")
         st.html("".join(row(line, detail) for line, detail in live["last"]))
+    good, total = perf.double_record(ledger)
+    section("Double chance, en direct")
+    st.html(row("Gagne ou nul, à 75 % ou plus", f"{good} sur {total}" if total else "aucun match terminé")
+            + row("Test " + perf.DOUBLE_PAST["season"], f"{perf.DOUBLE_PAST['hits']} sur {perf.DOUBLE_PAST['n']}, {perf.rate(perf.DOUBLE_PAST['hits'], perf.DOUBLE_PAST['n'])}".replace(" %", journal.NB + "%")))
     good, total = perf.sure_record(ledger)
     section("Les plus sûrs, en direct")
     st.html(row("Bons résultats", f"{good} sur {total}" if total else "aucun match terminé")
