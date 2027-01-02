@@ -312,36 +312,60 @@ def show_promises():
           f"Avec peu de matchs, l'écart vient surtout du hasard : aucun avis avant {promises.LEAST} matchs. « Pas d'écart net » ne prouve pas que les chances sont parfaites.")
 
 
-def grid(heads, lines, first=markets.CLEAR):
-    """Tableau : match à gauche, trois chances à droite, en jaune quand l'avis est net."""
+def grid(heads, lines, nets, both=False):
+    """Tableau : match à gauche, trois chances à droite, en jaune à partir du seuil de chaque colonne (ou, si `both`, pour un non net)."""
     html = f'<div class="t-mk t-mkh"><span></span>{"".join(f"<i>{txt(h)}</i>" for h in heads)}</div>'
     for kicker, names, chances in lines:
-        cells = "".join(f'<i{" class=t-net" if max(c, 100 - c) >= (markets.CLEAR if i else first) else ""}>{c}</i>'
-                        for i, c in enumerate(round(100 * p) for p in chances))
-        html += f'<div class="t-mk"><span><small>{kicker}</small>{names}</span>{cells}</div>'
+        cells = ""
+        for p, net in zip(chances, nets):
+            c = round(100 * p)
+            cells += f'<i{" class=t-net" if c >= net or both and 100 - c >= net else ""}>{c}</i>'
+        html += f'<div class="t-mk"><span>{f"<small>{kicker}</small>" if kicker else ""}{names}</span>{cells}</div>'
     st.html(html)
 
 
-def show_markets():
-    """Nombre de buts au foot, écart de points en NBA. Calculés à partir des prévisions déjà affichées ailleurs."""
+def market_lines(kind, e):
+    """Lignes d'un match pour le marché choisi."""
+    hour = stamp(e["kickoff"]).strftime("%H:%M")
+    home, away = (txt(journal.short(e[k])) for k in ("home", "away"))
+    if kind == "Buts":
+        return [(hour, f"{home}<br>{away}", markets.football(e["goals"]).values())]
+    if kind == "Par équipe":
+        return [(hour, home, markets.team(e["goals"][0]).values()), ("", away, markets.team(e["goals"][1]).values())]
+    first, chances = markets.handicap(e["goals"])
+    best, other_ = (home, away) if first else (away, home)
+    return [(hour, f"<b>{best}</b><br>{other_}", chances.values())]
+
+
+MARKETS = {  # titre, colonnes, seuils du jaune, aide
+    "Buts": ("Buts du match", ("Plus de 1,5 but", "Plus de 2,5 buts", "Les deux marquent"), (85, 65, 65),
+             "Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. « Les deux marquent » est à l'essai : à peine mieux que la moyenne du championnat."),
+    "Par équipe": ("Buts d'une seule équipe", ("Plus de 0,5 but", "Plus de 1,5 but", "Plus de 2,5 buts"), (85, 65, 65),
+                   "Chance, en %, que l'équipe marque à elle seule au moins 1, 2 ou 3 buts. « Plus de 2,5 » dépasse rarement 65 : même les très grandes équipes y arrivent peu."),
+    "Handicap": ("Handicap au foot", ("Favori -1,5", "Favori -2,5", "L'autre +1,5"), (65, 65, 85),
+                 "En gras, le favori. -1,5 : il gagne par 2 buts ou plus. -2,5 : par 3 buts ou plus. L'autre +1,5 : l'autre équipe gagne, fait nul ou perd d'un seul but."),
+}
+
+
+def show_football_market(kind):
+    title, heads, nets, help_ = MARKETS[kind]
     days = markets.coming(ledger, now())
-    heads = ("Plus de 1,5 but", "Plus de 2,5 buts", "Les deux marquent")
-    lines = {d: [(stamp(e["kickoff"]).strftime("%H:%M"), f"{txt(journal.short(e['home']))}<br>{txt(journal.short(e['away']))}", chances.values())
-                 for e, chances in found] for d, found in days.items()}
-    first, *later = lines or [None]
+    first, *later = days or [None]
     day = date.fromisoformat(first) if first else None
-    section("Buts au foot" + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
+    section(title + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
     if first:
-        grid(heads, lines[first], markets.ALMOST)
+        grid(heads, [x for e in days[first] for x in market_lines(kind, e)], nets, kind == "Buts")
         if later:
             with st.expander("Voir les jours suivants"):
                 for d in later:
                     st.html(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>')
-                    grid(heads, lines[d], markets.ALMOST)
+                    grid(heads, [x for e in days[d] for x in market_lines(kind, e)], nets, kind == "Buts")
     else:
         st.html("<div>Aucun match analysé pour l'instant.</div>")
-    small(f"Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. En jaune : avis net, à partir de {markets.CLEAR} % dans un sens ou dans l'autre ({markets.ALMOST} % pour plus de 1,5 but, car c'est fréquent). "
-          "« Les deux marquent » est à l'essai : à peine mieux que la moyenne du championnat.")
+    small(help_ + " En jaune : avis net.")
+
+
+def show_nba_market():
     section("Écart en NBA, à l'essai")
     try:
         games = [(t, h, a, p) for found in sports.basket_days(nba)[0].values() for t, h, a, p in found if p is not None and t > now()]
@@ -353,20 +377,37 @@ def show_markets():
     except (KeyError, TypeError, ValueError, AttributeError):
         rows = []
     if rows:
-        grid(("De 4 ou plus", "De 7 ou plus", "De 10 ou plus"), rows)
-        small("Chance que l'équipe en gras gagne avec cet écart, en %. « 7 ou plus » correspond au handicap -6,5.")
+        grid(("De 4 ou plus", "De 7 ou plus", "De 10 ou plus"), rows, (markets.CLEAR,) * 3)
+        small("Chance que l'équipe en gras gagne avec cet écart, en %. « 7 ou plus » correspond au handicap -6,5. En jaune : avis net.")
     else:
         st.html("<div>Les matchs du soir arrivent dans la journée, environ toutes les trois heures.</div>")
+
+
+def show_markets():
+    """Marchés calculés à partir des prévisions déjà affichées ailleurs."""
+    # Sous-onglets plutôt qu'un bouton : aucun nouveau calcul, et la page reste sur « Marchés ».
+    kinds = [*MARKETS, "NBA"]
+    for kind, tab in zip(kinds, st.tabs(kinds)):
+        with tab:
+            show_market(kind)
+
+
+def show_market(kind):
+    if kind == "NBA":
+        show_nba_market()
+    else:
+        show_football_market(kind)
     section("Ce que valent ces chances")
-    goals, hoops = markets.football_record(ledger), markets.basketball_record((nba or {}).get("games"))
-    for name, title, live_ in (("+2,5", "Plus ou moins de 2,5 buts", goals["+2,5"]), ("2 marquent", "Les deux marquent", goals["2 marquent"]),
-                               ("NBA", "Écart de 7 points", hoops)):
+    live_ = {**markets.football_record(ledger), "NBA": markets.basketball_record((nba or {}).get("games"))}
+    titles = {"Buts": {"+2,5": "Plus ou moins de 2,5 buts", "2 marquent": "Les deux marquent"}, "Par équipe": {"equipe +1,5": "Plus de 1,5 but"},
+              "Handicap": {"favori -1,5": "Favori -1,5", "autre +1,5": "L'autre +1,5"}, "NBA": {"NBA": "Écart de 7 points"}}[kind]
+    for name, title in titles.items():
         good, total = markets.PAST[name]
         st.html(row(title, f"test : {good} sur {total}, {perf.rate(good, total)}".replace(" %", journal.NB + "%"))
-                + row("En direct", f"{live_[0]} sur {live_[1]}" if live_[1] else "aucun avis net terminé"))
-    small("Avis nets seulement. Test sur 2024-25 et 2025-26 ; en NBA, il connaissait les vrais absents, donc il est un peu optimiste. "
-          "Au hockey, notre modèle ne sait pas prévoir les buts ni les écarts : rien n'est affiché. "
-          "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
+                + row("En direct", f"{live_[name][0]} sur {live_[name][1]}" if live_[name][1] else "aucun avis net terminé"))
+    small(f"Chances de {markets.CLEAR} % ou plus seulement. Test sur 2024-25 et 2025-26"
+          + (" ; il connaissait les vrais absents, donc il est un peu optimiste. " if kind == "NBA" else ". ")
+          + "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
 
 
 batch, issue = read_batch()

@@ -96,3 +96,7 @@
 [data-testid="stExpander"] details {border: 0; border-bottom: 1px solid #4b8465}
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: #cfe3d7 !important; opacity: 1 !important}
 [data-testid="stExpander"] summary {min-height: 46px; padding-left: 0}
+/* Sous-onglets des marchés : plus discrets que les onglets du haut. */
+[data-baseweb="tab-panel"] [data-baseweb="tab-list"] {background: transparent; border: 2px solid #fff}
+[data-baseweb="tab-panel"] [data-baseweb="tab-list"] button p {color: #fff; font-size: 15px}
+[data-baseweb="tab-panel"] [data-baseweb="tab-list"] button[aria-selected="true"] p {color: #0b4a2c}
