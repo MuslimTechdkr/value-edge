@@ -35,7 +35,8 @@ def badge(text, kind="vert"):
     return f'<span class="q-badge q-{kind}">{txt(text)}</span>'
 
 
-VALID, TRIAL = badge("Validé", "bleu"), badge("À l'essai", "ambre")
+# Validé : examen réussi. Mesuré : testé sur des matchs passés, sans examen réussi.
+VALID, MEASURED = badge("Validé", "bleu"), badge("Mesuré", "ambre")
 
 
 def top(day, hour):

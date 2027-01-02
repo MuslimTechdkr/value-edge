@@ -94,10 +94,41 @@ class NbaLiveTests(unittest.TestCase):
             self.assertEqual(led["verdict"], {"n": 3})
             judge.assert_called_once()
 
+    def test_validated_model_recorded_then_frozen(self):
+        led = fresh()
+        state = n.valid_state(led, [], {})
+        self.assertEqual(led["valide"]["model_sha256"], n.VALID)
+        n.forecast(led, current(upcoming()), m.State(), REPORTS, AT, None, state)
+        e = led["games"]["9"]
+        self.assertTrue(.5 < e["v"] < .75)
+        before = deepcopy(led["games"])
+        e["v"] = .9
+        with self.assertRaises(Exception):
+            n.check_locked(before, led["games"], TIP)
+
+    def test_validated_model_changed_gives_no_figure(self):
+        led = fresh()
+        with patch.object(n, "VALID", "autre"), patch("builtins.print"):
+            self.assertIsNone(n.valid_state(led, [], {}))
+        self.assertNotIn("valide", led)
+
+    def test_live_control_once_on_first_300(self):
+        led = {**fresh(), "valide": {"verdict": None}}
+        for i in range(301):
+            led["games"][str(i)] = {"state": "termine", "day": str(date(2027, 1, 3) + timedelta(days=i // 8)), "start": (TIP + timedelta(days=i // 8)).isoformat(),
+                                    "computed": "2027-01-02T12:00:00+00:00", "home": "1", "away": "2", "score": [110, 100] if i % 4 else [90, 100], "p": .5, "v": .75, "ref": .5}
+        short = deepcopy(led)
+        short["games"] = dict(list(led["games"].items())[:299])
+        n.followed(short)
+        self.assertIsNone(short["valide"]["verdict"])
+        n.followed(led)
+        self.assertEqual((led["valide"]["verdict"]["n"], led["valide"]["verdict"]["passed"]), (300, True))
+
     def test_when_to_run(self):
         self.assertTrue(n.due(None, AT))
         self.assertFalse(n.due(None, AT.replace(hour=4)))
-        self.assertFalse(n.due({"updated": (AT - timedelta(hours=2)).isoformat(), "shown": "2026-12-31"}, AT))
+        self.assertFalse(n.due({"updated": (AT - timedelta(hours=2)).isoformat(), "shown": "2026-12-31", "valide": {}}, AT))
+        self.assertTrue(n.due({"updated": (AT - timedelta(hours=1)).isoformat(), "shown": "2026-12-31"}, AT))  # modèle validé absent
         self.assertTrue(n.due({"updated": (AT - timedelta(hours=3)).isoformat()}, AT))
         self.assertTrue(n.due({"updated": (AT - timedelta(hours=1)).isoformat()}, AT))  # ancien format
         self.assertTrue(n.due({"updated": (AT - timedelta(days=9)).isoformat(), "verdict": {"n": 300}}, AT))

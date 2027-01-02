@@ -249,9 +249,10 @@ def read_hockey_for_app(token):
 
 
 def read_basket_for_app(token):
-    """Lecture seule : matchs NBA et prévisions du modèle à l'essai."""
+    """Lecture seule : matchs NBA et prévisions."""
     if not token:
         return None
     store = PrivateStore(token)
     season, trial = store._read(nba_path(2026))[0], store._read(NBA_FORECASTS)[0] or {}
-    return {"season": season, "games": trial.get("games", {}), "target": trial.get("target", 300), "updated": trial.get("updated")}
+    return {"season": season, "games": trial.get("games", {}), "target": trial.get("target", 300), "updated": trial.get("updated"),
+            "verdict": (trial.get("valide") or {}).get("verdict")}

@@ -76,8 +76,17 @@ def absent(names):
     return ", ".join(f"{escape(n)} ({escape(str(pos or ''))}, {state})" for n, pos, state in names) or "aucun signalé"
 
 
+def validated(nba):
+    """Ne garde que les prévisions du modèle NBA validé (`v`) ; celles de l'ancien modèle sont seulement comptées à part."""
+    if not nba:
+        return nba
+    games = nba["games"]
+    return {**nba, "games": {k: {**e, "p": e["v"]} for k, e in games.items() if "v" in e},
+            "before": basket_record({"games": {k: e for k, e in games.items() if "v" not in e}})}
+
+
 def basket_days(nba):
-    """Prochains matchs et derniers résultats, par jour, avec la prévision du modèle à l'essai quand elle existe."""
+    """Prochains matchs et derniers résultats, par jour, avec la prévision du modèle quand elle existe."""
     season, known = nba["season"], nba["games"]
     for e in known.values():
         if not 0 < e["p"] < 1 or not when(e["computed"]) < when(e["start"]):
