@@ -27,6 +27,11 @@ class ViewsTests(unittest.TestCase):
         self.assertIn("<span class=q-on>2 · 60", html)
         self.assertNotIn("q-strong", v.match("Liga", "15:00", ["A", "B"], [30, 40, 30], 1))  # nul favori : aucune équipe en avant
 
+    def test_weak_favourite_is_not_green(self):
+        for parts, green in (([50, 30, 20], True), ([49, 30, 21], False), ([36, 31, 33], False)):
+            html = v.match("Liga", "15:00", ["A", "B"], parts, 0) + v.outcomes(["A", "Nul", "B"], parts, 0) + v.line("15:00", ["A"], 0, parts[0])
+            self.assertEqual(("q-fav" in html, "q-on" in html, "q-mince" in html, "q-tete" in html), (green, green, not green, not green))
+
     def test_gap_with_the_market(self):
         html = v.versus(["A", "B"], [64, 36], [60, 40])
         self.assertIn("<td class=q-on>+4 pp</td><td>−4 pp</td>", html)
