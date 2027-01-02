@@ -18,9 +18,9 @@ TEAM = {"+0,5": (0, 1.081, .183), "+1,5": (1, 1.025, .231), "+2,5": (2, .978, .1
 HANDICAP = {"-1,5": (1, 1.008, .071), "-2,5": (2, .936, -.016)}
 SLOPE, SPREAD = 8.04, 13.6     # NBA : points d'écart attendus par unité de logit, puis dispersion
 LINES = (3.5, 6.5, 9.5)
-# Avis nets du contrôle 2024-25 et 2025-26, huit championnats et NBA (absents réels connus) : (bons, total).
+# Avis nets du contrôle 2024-25 et 2025-26, huit championnats et NBA (blessés connus avant match) : (bons, total).
 PAST = {"+2,5": (498, 725), "2 marquent": (113, 172), "equipe +1,5": (670, 905), "favori -1,5": (77, 116), "autre +1,5": (3060, 3917),
-        "NBA": (248, 314)}
+        "NBA": (300, 404)}
 
 
 def logit(p):

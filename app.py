@@ -231,13 +231,13 @@ def details_hockey(e):
 def details_basket(t, home, away, p):
     names, parts = [home, away], sports.percents(p)
     st.html(f'<div class="q-when"><span>NBA</span><b>{txt(label(t.date()))}, {t.strftime("%H:%M")}</b></div>' + v.teams(names))
-    st.html(v.block("Probabilités", v.outcomes(names, parts, 0 if p >= .5 else 1), v.MEASURED))
+    st.html(v.block("Probabilités", v.outcomes(names, parts, 0 if p >= .5 else 1), NBA_MARK))
     at_home, chances = markets.basketball(p)
     st.html(v.block("Écart au score", "".join(v.row(f"{names[0 if at_home else 1]} gagne de {n} ou plus", f"{100 * x:.0f}{v.NB}%")
                                               for n, x in zip((4, 7, 10), chances.values())), v.MEASURED))
     st.html(no_market())
     st.html(v.block("Informations du match", v.row("Statut", "Débuté" if t <= now() else "Avant-match") + v.row("Absents connus", "pris en compte par le modèle")))
-    small("Pourcentage à lire à cinq points près. Ce n'est pas un conseil de pari.")
+    small("Le modèle se trompe environ une fois sur trois. Ce n'est pas un conseil de pari.")
 
 
 # --- Cartes de match ---
@@ -489,7 +489,7 @@ def show_market(kind):
                  + v.row("En direct", f"{live_[name][0]} sur {live_[name][1]}" if live_[name][1] else "aucun avis net terminé"))
     st.html(v.block("Ce que valent ces chances", html))
     small(f"Chances de {markets.CLEAR} % ou plus seulement. Test sur 2024-25 et 2025-26"
-          + (" ; il connaissait les vrais absents, donc il est un peu optimiste. " if kind == "NBA" else ". ")
+          + (", avec les blessés connus avant le match. " if kind == "NBA" else ". ")
           + "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
 
 
@@ -584,9 +584,11 @@ def hockey_sources():
 
 
 def basket_notice():
-    text = v.fine("Bon favori 66 fois sur 100 sur 6 605 matchs passés, contre 56 sans modèle. Les pourcentages, eux, ont raté deux fois l'examen de précision : "
-                  "lis-les à cinq points près. Un contrôle en direct se termine vers mi-février.")
-    st.html(v.card(f"{v.MEASURED}<p>{text}</p>"))
+    text = v.fine("Nouveau modèle, examen réussi le 2 janvier 2027 sur 862 matchs jamais utilisés (2018-19) : 592 bons favoris, contre 503 sans modèle, et des pourcentages justes. "
+                  "Ces matchs sont anciens : un contrôle en direct continue sur 300 matchs, et le badge sera retiré s'il échoue.")
+    if NBA_MARK != v.VALID:
+        text = v.fine("Ce modèle a réussi son examen sur d'anciens matchs, mais raté son contrôle en direct sur 300 matchs : prends ses pourcentages avec prudence.")
+    st.html(v.card(f"{NBA_MARK}<p>{text}</p>"))
 
 
 def no_hockey():
@@ -610,6 +612,7 @@ coverage = batch["leagues"] if batch else {}
 matches = [m for x in coverage.values() for m in x["matches"]]
 nba, nhl = read_other("basket"), read_other("hockey", sports.checked_hockey)
 try:
+    nba = sports.validated(nba)
     basket_coming, basket_done = sports.basket_days(nba)
 except (KeyError, TypeError, ValueError, AttributeError):
     nba, basket_coming, basket_done = None, {}, {}
@@ -617,6 +620,9 @@ hockey_coming, hockey_done = sports.hockey_days(nhl)
 # Les combinés du jour, ou à défaut du prochain jour de match, dès l'ouverture.
 next_combos = min((day_of(d) for d in ((ledger or {}).get("combos") or {}) if d >= TODAY.isoformat()), default=None)
 ahead = perf.ahead(ledger, now())
+
+
+NBA_MARK = v.VALID if not (nba or {}).get("verdict") or nba["verdict"]["passed"] else v.MEASURED
 
 
 def header():
@@ -666,7 +672,7 @@ def home_basket():
         small("Matchs NBA non disponibles.")
     if day:
         games = [x for x in basket_coming[day] if x[3] is not None]
-        summary_card(day, [max(sports.percents(x[3])) for x in games], v.MEASURED)
+        summary_card(day, [max(sports.percents(x[3])) for x in games], NBA_MARK)
         favourites([(h, a, p) for _, h, a, p in games])
     elif nba:
         st.html(v.card("Les matchs du soir arrivent dans la journée, environ toutes les trois heures."))
@@ -804,9 +810,12 @@ def record_football():
 def record_basket():
     good, total = sports.basket_record(nba)
     basket_notice()
-    st.html(v.block("Calibration, 2021 à 2026", v.calibration([("Moins de 60 %", .549, .545), ("60 à 70 %", .648, .663), ("70 à 80 %", .745, .754), ("80 % ou plus", .848, .868)]), v.MEASURED))
-    small("7 102 matchs, avec la liste des blessés connue le jour même. Une partie a servi à régler le modèle. Bleu : chance annoncée au favori. Vert : ce qui est arrivé. Juste en moyenne, mais l'écart atteint cinq à sept points sur une seule saison.")
+    st.html(v.block("Calibration, examen", v.calibration([("Moins de 60 %", .551, .561), ("60 à 70 %", .647, .661), ("70 à 80 %", .750, .743), ("80 % ou plus", .854, .880)]), v.VALID))
+    small("862 matchs de 2018-19, avec la liste des blessés connue avant le match. Bleu : chance annoncée au favori. Vert : ce qui est arrivé.")
     show_record("Performance, saison", good, total, promises.two_way((nba or {}).get("games")))
+    good, total = (nba or {}).get("before", (0, 0))
+    if total:
+        small(f"Ancien modèle, jusqu'au 2 janvier 2027 : {good} bons résultats sur {total}. Il a raté deux examens de précision et n'est plus affiché.")
     show_results([basket_line(x) for games in basket_done.values() for x in games if x[5] is not None])
 
 
@@ -839,12 +848,12 @@ def record_exams():
         lines = [(LEAGUES[code], x["hits"] / x["n"], x["ref_hits"] / x["n"]) for code, x in exam if x["passed"] is passed and x["n"]]
         if passed and nhl:
             lines.append(("NHL", nhl["exam"]["hits"] / nhl["exam"]["n"], nhl["exam"]["ref_hits"] / nhl["exam"]["n"]))
-        if not passed:
-            lines.append(("NBA, deux essais", .656, .547))
+        if passed:
+            lines.append(("NBA", 592 / 862, 503 / 862))
         if lines:
             st.html(v.block(title, v.calibration(lines, ("Modèle", "Sans modèle")), mark))
     seasons = ", ".join(dict.fromkeys(x["season"] for _, x in exam))
-    small((f"Foot : {seasons}. " if seasons else "") + "NHL : 2025-26 et 2026-27. NBA : 2025-26 et automne 2026, avec les blessés connus avant match ; elle bat la référence mais ses pourcentages sont trop imprécis. Bleu : bons résultats du modèle. Vert : sans modèle, en choisissant toujours l'issue la plus fréquente. "
+    small((f"Foot : {seasons}. " if seasons else "") + "NHL : 2025-26 et 2026-27. NBA : 2018-19, nouveau modèle ; l'ancien avait raté deux examens. Bleu : bons résultats du modèle. Vert : sans modèle, en choisissant toujours l'issue la plus fréquente. "
           "Examen passé une seule fois par championnat, sur des matchs jamais utilisés pour régler le modèle. "
           + ("Au foot, c'est le nouveau modèle, sur des matchs joués avant sa mise en service. " if fresh_exam else "")
           + "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers.")
@@ -870,8 +879,8 @@ def show_infos():
     st.html(v.card(lines))
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. En Süper Lig, les matchs et les résultats sont relevés le mardi et le vendredi (source : football-data.co.uk).")
     section("Modèles")
-    st.html(v.card(f'<div class="q-row"><span>Foot, modèle P1 (Championship à part)</span>{v.VALID}</div><div class="q-row"><span>NHL</span>{v.VALID}</div>'
-                   + "".join(f'<div class="q-row"><span>{x}</span>{v.MEASURED}</div>' for x in ("NBA", "NHL avec absents et gardiens", "Championship", "Les deux marquent", "Buteurs", "Fautes, tirs, cartons"))))
+    st.html(v.card(f'<div class="q-row"><span>Foot, modèle P1 (Championship à part)</span>{v.VALID}</div><div class="q-row"><span>NHL</span>{v.VALID}</div><div class="q-row"><span>NBA</span>{NBA_MARK}</div>'
+                   + "".join(f'<div class="q-row"><span>{x}</span>{v.MEASURED}</div>' for x in ("Écart en NBA", "NHL avec absents et gardiens", "Championship", "Les deux marquent", "Buteurs", "Fautes, tirs, cartons"))))
     small("Validé : examen réussi sur des matchs jamais utilisés pour régler le modèle. Mesuré : testé sur des matchs passés et chiffres affichés, mais pas d'examen réussi. À prendre avec plus de prudence.")
     st.markdown("**Comment lire le calendrier**")
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
@@ -880,7 +889,7 @@ def show_infos():
     st.write("Pour les championnats qui ont réussi leur examen, un modèle statistique (loi de Poisson) estime les chances de chaque issue à partir de la force de chaque équipe. Cette force est mesurée surtout avec les cotes de ses matchs déjà joués, et un peu avec ses buts et ses tirs cadrés. Les matchs récents comptent davantage. Le modèle ne connaît ni les blessures, ni les compositions, ni la cote du match à venir.")
     st.write("« 60 % » veut dire que, sur 10 matchs semblables, l’équipe devrait en gagner environ 6, donc ne pas gagner les 4 autres. Une analyse peut changer jusqu’au coup d’envoi si de nouveaux résultats arrivent. Ensuite, elle n’est plus jamais modifiée.")
     st.write("La Championship a raté l’examen de peu : ses analyses sont affichées à part, avec la mention « Mesuré ». Le Brésil a réussi l’examen et reprendra avec sa prochaine saison. Aucun conseil de mise n’est proposé.")
-    st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket n’y entre pas, car ses pourcentages n’ont pas réussi l’examen de précision. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
+    st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket n’y entre pas encore. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
     st.write("Pour la NHL, le modèle donne une note à chaque équipe à partir des buts et des buts attendus, avec l’avantage du terrain et la fatigue d’un match la veille.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
 

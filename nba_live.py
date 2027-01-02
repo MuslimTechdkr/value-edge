@@ -1,6 +1,8 @@
-"""Essai NBA en conditions réelles : prévisions privées enregistrées avant chaque match, puis un seul verdict.
+"""Prévisions NBA privées, enregistrées avant chaque match.
 
-Règles : ESSAI_NBA.md, et ESSAI_NBA_COTES.md pour le second modèle, calculé en silence. Les prévisions sont affichées sur le site avec la mention « à l'essai ».
+`v` : modèle validé (EXAMEN_NBA_3.md), affiché sur le site. `p` : ancien modèle, dont l'essai continue en silence. `q` : second modèle silencieux.
+
+Règles : ESSAI_NBA.md, et ESSAI_NBA_COTES.md pour le second modèle, calculé en silence. Aucun des deux n'est plus affiché.
 """
 import copy
 from datetime import date, datetime, timedelta, timezone
@@ -11,6 +13,7 @@ import sys
 
 import nba_exam as x
 import nba_model as m
+import nba_model2 as n
 import nba_odds_model as o
 from nba_data import CURRENT, EAST
 from private_store import NBA_FORECASTS, NBA_INJURIES, NBA_ODDS, PrivateStore, StorageError, nba_path, nba_players_path
@@ -18,6 +21,7 @@ from private_store import NBA_FORECASTS, NBA_INJURIES, NBA_ODDS, PrivateStore, S
 START = date(2027, 1, 1)     # premier jour compté dans l'essai
 SHOWN = date(2026, 12, 31)  # premier jour affiché, à la demande du propriétaire
 TARGET = 300
+VALID = "f4c3066d6c2eeca1a28496a8bb23982f8c9a2ae392b8e8899fb7883dfc970a37"  # empreinte du modèle qui a réussi l'examen
 MARGIN = timedelta(minutes=5)
 EVERY = timedelta(hours=3)
 HOURS = range(9, 24)  # heure de Dakar : après les scores de la nuit, avant les matchs du soir
@@ -32,7 +36,7 @@ def due(ledger, at):
     """Un relevé toutes les trois heures au plus. Continue après le verdict : la page Basket en dépend."""
     if at.hour not in HOURS:
         return False
-    return not ledger or ledger.get("shown") != SHOWN.isoformat() or at - datetime.fromisoformat(ledger["updated"]) >= EVERY
+    return not ledger or ledger.get("shown") != SHOWN.isoformat() or "valide" not in ledger or at - datetime.fromisoformat(ledger["updated"]) >= EVERY
 
 
 def latest_report(reports, today):
@@ -41,7 +45,7 @@ def latest_report(reports, today):
     return (max(days), reports[max(days)]) if days else (None, {})
 
 
-def forecast(ledger, current, state, reports, at, silent=None):
+def forecast(ledger, current, state, reports, at, silent=None, valid=None):
     """Matchs du jour américain, tant que le coup d'envoi n'est pas proche."""
     today = at.astimezone(EAST).date()
     if today < SHOWN or current["late"]:
@@ -57,6 +61,8 @@ def forecast(ledger, current, state, reports, at, silent=None):
     state.prepare(CURRENT, today)
     if silent:
         silent.prepare(CURRENT, today)
+    if valid:
+        valid.prepare(CURRENT, today)
     for ident, (day, start, home, away) in soon.items():
         if day != today.isoformat() or datetime.fromisoformat(start) <= at + MARGIN:
             continue
@@ -67,7 +73,8 @@ def forecast(ledger, current, state, reports, at, silent=None):
         ledger["games"][ident] = {"day": day, "start": start, "home": home, "away": away, "state": "avant",
                                   "p": round(state.predict(today, home, away, *out), 4), "ref": round(state.baseline(), 4),
                                   "computed": at.isoformat(), "report": seen.isoformat(), "score": None,
-                                  **({"q": round(silent.predict(today, home, away, *out), 4)} if silent else {})}
+                                  **({"q": round(silent.predict(today, home, away, *out), 4)} if silent else {}),
+                                  **({"v": round(valid.predict(today, home, away, *out), 4)} if valid else {})}
 
 
 def settle(ledger, current, at):
@@ -90,7 +97,7 @@ def check_locked(before, after, at):
     for ident, e in before.items():
         if datetime.fromisoformat(e["start"]) <= at:
             new = after.get(ident)
-            x.require(new is not None and all(new[k] == e[k] for k in LOCKED) and new.get("q") == e.get("q")
+            x.require(new is not None and all(new[k] == e[k] for k in LOCKED) and all(new.get(k) == e.get(k) for k in "qv")
                       and (e["score"] is None or new["score"] == e["score"]), "Prévision figée modifiée.")
     for e in after.values():
         x.require(datetime.fromisoformat(e["computed"]) < datetime.fromisoformat(e["start"]), "Prévision trop tardive.")
@@ -139,6 +146,29 @@ def silent_state(store, ledger, everything, played, teams):
         return None
 
 
+def valid_state(ledger, everything, played):
+    """Modèle affiché. En cas de panne, aucun chiffre plutôt qu'un chiffre de l'ancien modèle."""
+    try:
+        x.require(model_sha(n) == VALID, "Modèle validé modifié.")
+        ledger.setdefault("valide", {"model_sha256": VALID, "verdict": None})
+        return n.replay(everything, played, None, lambda g: False)[0]
+    except Exception:
+        print("Modèle NBA validé non calculé. Aucun détail privé affiché.")
+        return None
+
+
+def followed(ledger):
+    """Contrôle en direct du modèle validé, une seule fois sur ses 300 premiers matchs."""
+    test = ledger.get("valide")
+    if not test or test["verdict"]:
+        return
+    done = [(d, e) for d, _, e in counted(ledger) if "v" in e]
+    waiting = [e["day"] for e in ledger["games"].values() if e["state"] == "fige" and "v" in e]
+    if len(done) < TARGET or (waiting and min(waiting) <= done[TARGET - 1][0]):
+        return
+    test["verdict"] = x.judge([(m.Game(CURRENT, date.fromisoformat(d), e["home"], e["away"], *e["score"]), e["v"], e["ref"]) for d, e in done[:TARGET]])
+
+
 def run(store, at):
     ledger, sha = store.read_nba(NBA_FORECASTS)
     if ledger is None:
@@ -152,10 +182,11 @@ def run(store, at):
         played.update(x.sheets(store.read_nba(nba_players_path(season))[0]))
     settle(ledger, current, at)
     forecast(ledger, current, m.walk(everything, played)[0], x.reports(store.read_nba(NBA_INJURIES)[0]), at,
-             silent_state(store, ledger, everything, played, current["teams"]))
+             silent_state(store, ledger, everything, played, current["teams"]), valid_state(ledger, everything, played))
     check_locked(before, ledger["games"], at)
     verdict(ledger)
     duel(ledger)
+    followed(ledger)
     ledger.update(updated=at.isoformat(), shown=SHOWN.isoformat())
     store.write_nba(NBA_FORECASTS, ledger, sha)
 
