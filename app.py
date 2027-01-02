@@ -9,10 +9,11 @@ fresh.drop_old_modules()
 import combos
 import journal
 import markets
+import scorers
 import sports
 import stats_live
 import stats_model
-from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app, read_stats_for_app,
+from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app, read_scorers_for_app, read_stats_for_app,
                            StorageError)
 import performance as perf
 import promises
@@ -45,7 +46,7 @@ def instant(value):
 def remembered(kind, token):
     """Cinq minutes de mémoire : un filtre touché ne relance pas de lecture privée."""
     return {"calendrier": read_for_app, "analyses": read_predictions_for_app, "hockey": read_hockey_for_app,
-            "basket": read_basket_for_app, "statistiques": read_stats_for_app}[kind](token)
+            "basket": read_basket_for_app, "statistiques": read_stats_for_app, "buteurs": read_scorers_for_app}[kind](token)
 
 
 def stored(kind):
@@ -367,6 +368,37 @@ def show_football_market(kind):
     small(help_ + " En jaune : avis net.")
 
 
+def show_scorers():
+    """Joueurs qui ont le plus de chances de marquer, à l'essai."""
+    book = read_other("buteurs")
+    try:
+        days, (good, total) = scorers.coming(book, now()), scorers.record(book)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        days, good, total = {}, 0, 0
+    lines = lambda found: "".join(
+        f'<div class="t-match"><small>{stamp(g["kickoff"]).strftime("%H:%M")}</small><span><span><b>{txt(x["name"])}</b></span>'
+        f'<span>{txt(journal.short(g["home"]))} – {txt(journal.short(g["away"]))}</span></span><i>{round(100 * x["p"])}</i></div>' for g, x in found)
+    first, *later = days or [None]
+    day = date.fromisoformat(first) if first else None
+    section("Buteurs probables" + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
+    st.html('<div class="j-box"><b>À l\'essai, jamais sûr.</b> Même le meilleur buteur marque environ un match sur deux. '
+            'Le modèle ne sait pas qui est blessé, suspendu ou remplaçant : vérifie la composition.</div>')
+    if first:
+        st.html(lines(days[first]))
+        if later:
+            with st.expander("Voir les jours suivants"):
+                st.html("".join(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>' + lines(days[d]) for d in later))
+    else:
+        st.html("<div>Aucun joueur au-dessus de 35 % pour l'instant.</div>")
+    small("Chance de marquer au moins un but, en %. Seuls les joueurs à 35 % ou plus sont proposés.")
+    section("Ce que valent ces chances")
+    hits, n = scorers.PAST
+    st.html(row("Premier League 2024-25 et 2025-26", f"test : {hits} sur {n}, {perf.rate(hits, n)}".replace(" %", journal.NB + "%"))
+            + row("En direct", f"{good} sur {total}" if total else "aucun match terminé"))
+    small("Annoncé en moyenne 43 %, réel 41 %. Testé en Angleterre seulement ; les autres championnats ne sont pas vérifiés. "
+          "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
+
+
 def show_stats():
     """Fautes, tirs et cartons du match, à l'essai."""
     book = read_other("statistiques")
@@ -435,15 +467,15 @@ def show_nba_market():
 def show_markets():
     """Marchés calculés à partir des prévisions déjà affichées ailleurs."""
     # Sous-onglets plutôt qu'un bouton : aucun nouveau calcul, et la page reste sur « Marchés ».
-    kinds = [*MARKETS, "Stats", "NBA"]
+    kinds = ["Buts", "Buteurs", "Par équipe", "Handicap", "Stats", "NBA"]
     for kind, tab in zip(kinds, st.tabs(kinds)):
         with tab:
             show_market(kind)
 
 
 def show_market(kind):
-    if kind == "Stats":
-        show_stats()
+    if kind in ("Stats", "Buteurs"):
+        (show_stats if kind == "Stats" else show_scorers)()
         return
     if kind == "NBA":
         show_nba_market()
