@@ -1,8 +1,8 @@
 """Analyses NHL du jour, enregistrées avant chaque match dans le dépôt privé.
 
 Calendrier, cotes et blessés : SportsDataverse (CC BY 4.0), d'après ESPN. Résultats et xG : MoneyPuck.
-Blessés et cotes sont montrés à côté de l'analyse ; le modèle ne les utilise pas.
-Les gardiens probables ne sont publiés que le lendemain dans cette source : ils ne sont pas affichés.
+Blessés et cotes sont montrés à côté de l'analyse ; le modèle validé ne les utilise pas.
+Un complément à l'essai (`nhl_extra.py`) corrige sa chance avec les absents et les gardiens annoncés, sans jamais la remplacer.
 """
 import copy
 from datetime import date, datetime, timedelta, timezone
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from nba_data import NbaError
 from nba_players import fetch
 import nhl_data
+import nhl_extra
 import nhl_model as m
 from private_store import NHL_EXAM, NHL_LIVE, PrivateStore, StorageError, nhl_path
 
@@ -139,13 +140,13 @@ def check_locked(before, after, at):
     for ident, e in before.items():
         if utc(e["start"]) <= at:
             new = after.get(ident)
-            need(new is not None and all(new[k] == e[k] for k in LOCKED)
+            need(new is not None and all(new[k] == e[k] for k in LOCKED) and new.get("plus") == e.get("plus")
                  and (e["score"] is None or new["score"] == e["score"]), "Analyse figée modifiée.")
     for e in after.values():
         need(utc(e["computed"]) < utc(e["start"]), "Analyse calculée trop tard.")
 
 
-def run(store, at, get=fetch, results=nhl_data.run_current):
+def run(store, at, get=fetch, results=nhl_data.run_current, extra=None):
     exam, _ = store.read_nhl(NHL_EXAM)
     need(isinstance(exam, dict) and exam["passed"] is True and exam["model_sha256"] == model_sha(),
          "Examen NHL absent ou modèle différent.")
@@ -159,13 +160,24 @@ def run(store, at, get=fetch, results=nhl_data.run_current):
     settle(ledger, games, at)
     tables = {k: get(v) for k, v in SOURCES.items()}
     forecast(ledger, games, schedule(tables["odds"]), absences(tables["injuries"], at.astimezone(EAST).date()), at)
+    note = ""
+    if extra:
+        try:
+            note = extra(store, ledger, at, at.astimezone(EAST).date(), get)
+        except Exception:
+            for e in ledger["games"].values():
+                if e["computed"] == at.isoformat():
+                    e.pop("plus", None)
+            note = "Complément NHL à l'essai non calculé."
     check_locked(before, ledger["games"], at)
     ledger.update(updated=at.isoformat(), exam={k: exam[k] for k in ("n", "hits", "ref_hits")},
                   results_until=max(g.day for g in games).isoformat())
     store.write_nhl(NHL_LIVE, ledger, sha)
+    return note
 
 
 def main(args):
+    key = os.environ.pop("PUCKAPI_KEY", "").strip()
     try:
         store = PrivateStore(os.environ.pop("VALUE_EDGE_DATA_TOKEN", "").strip())
         at = datetime.now(timezone.utc).replace(microsecond=0)
@@ -175,8 +187,8 @@ def main(args):
                 print(f"due={str(answer).lower()}", file=f)
             print("Relevé NHL utile." if answer else "Rien à relever pour la NHL.")
             return 0
-        run(store, at)
-        print("Analyses NHL privées enregistrées.")
+        note = run(store, at, extra=lambda *a: nhl_extra.add(*a, key, at.hour))
+        print("Analyses NHL privées enregistrées. " + note)
         return 0
     except (NhlLiveError, NbaError, nhl_data.NhlError, StorageError) as exc:
         print("Analyses NHL non mises à jour. " + str(exc))
