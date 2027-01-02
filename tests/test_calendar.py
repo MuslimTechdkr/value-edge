@@ -43,7 +43,7 @@ class CalendarTests(unittest.TestCase):
     def test_filters(self):
         at = AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run()
         self.assertFalse(at.exception)
-        self.assertEqual(len(at.tabs), 5)
+        self.assertEqual(len(at.tabs), 6)
         self.assertGreaterEqual(len(at.selectbox[0].options), 7)
         self.assertEqual(len(at.selectbox[1].options), 11)
         self.assertEqual(len(at.selectbox[2].options), 4)
