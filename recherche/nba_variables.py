@@ -3,7 +3,6 @@
 Usage : python nba_variables.py DOSSIER_BOX DOSSIER_PRIVE sortie.pkl. Données : SportsDataverse, CC BY 4.0. Aucune donnée n'est publiée ici.
 """
 from collections import defaultdict, deque
-from datetime import date
 from itertools import groupby
 import json
 import math

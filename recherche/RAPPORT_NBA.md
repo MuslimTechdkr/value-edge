@@ -21,7 +21,7 @@ Une pente au-dessus de 1 veut dire : modèle trop timide. En dessous : trop sûr
 
 - **Défaut du modèle** : l'ancien était trop timide depuis 2023-24 (pente 1,14 à 1,17), pas trop sûr de lui. Le nouveau corrige une partie de ce défaut.
 - **Limite statistique** : la condition de calibration refuse par construction environ 5 % des modèles parfaits à chaque examen. Sur 300 matchs, le hasard pèse lourd.
-- **Saison inhabituelle** : à l'automne 2026, l'équipe à domicile ne gagne que 51,2 % des matchs, contre 54,7 à 58,1 % sur les quatre saisons testées avant. Aucun réglage passé ne pouvait le prévoir.
+- **Saison inhabituelle** : à l'automne 2026, l'équipe à domicile ne gagne que 51,2 % des matchs, contre 54,5 à 58,1 % sur les quatre saisons testées avant. Aucun réglage passé ne pouvait le prévoir.
 - **Fuite de données** : aucune trouvée. Chaque prévision n'utilise que les jours précédents et la dernière liste de blessés imprimée avant 14 h, heure de New York. Le premier examen, lui, comptait dans une partie les vrais absents : c'était dit dans ses règles.
 - **Entraînement et site** : sur le dernier jour disponible, le calcul du site redonne exactement celui de l'examen (9 matchs sur 9). Une différence reste : le site lit la liste de blessés d'ESPN, l'examen la liste officielle.
 
