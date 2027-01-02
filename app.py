@@ -8,6 +8,7 @@ import fresh
 fresh.drop_old_modules()
 import combos
 import journal
+import markets
 import sports
 from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app,
                            StorageError)
@@ -311,12 +312,69 @@ def show_promises():
           f"Avec peu de matchs, l'écart vient surtout du hasard : aucun avis avant {promises.LEAST} matchs. « Pas d'écart net » ne prouve pas que les chances sont parfaites.")
 
 
+def grid(heads, lines, first=markets.CLEAR):
+    """Tableau : match à gauche, trois chances à droite, en jaune quand l'avis est net."""
+    html = f'<div class="t-mk t-mkh"><span></span>{"".join(f"<i>{txt(h)}</i>" for h in heads)}</div>'
+    for kicker, names, chances in lines:
+        cells = "".join(f'<i{" class=t-net" if max(c, 100 - c) >= (markets.CLEAR if i else first) else ""}>{c}</i>'
+                        for i, c in enumerate(round(100 * p) for p in chances))
+        html += f'<div class="t-mk"><span><small>{kicker}</small>{names}</span>{cells}</div>'
+    st.html(html)
+
+
+def show_markets():
+    """Nombre de buts au foot, écart de points en NBA. Calculés à partir des prévisions déjà affichées ailleurs."""
+    days = markets.coming(ledger, now())
+    heads = ("Plus de 1,5 but", "Plus de 2,5 buts", "Les deux marquent")
+    lines = {d: [(stamp(e["kickoff"]).strftime("%H:%M"), f"{txt(journal.short(e['home']))}<br>{txt(journal.short(e['away']))}", chances.values())
+                 for e, chances in found] for d, found in days.items()}
+    first, *later = lines or [None]
+    day = date.fromisoformat(first) if first else None
+    section("Buts au foot" + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
+    if first:
+        grid(heads, lines[first], markets.ALMOST)
+        if later:
+            with st.expander("Voir les jours suivants"):
+                for d in later:
+                    st.html(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>')
+                    grid(heads, lines[d], markets.ALMOST)
+    else:
+        st.html("<div>Aucun match analysé pour l'instant.</div>")
+    small(f"Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. En jaune : avis net, à partir de {markets.CLEAR} % dans un sens ou dans l'autre ({markets.ALMOST} % pour plus de 1,5 but, car c'est fréquent). "
+          "« Les deux marquent » est à l'essai : à peine mieux que la moyenne du championnat.")
+    section("Écart en NBA, à l'essai")
+    try:
+        games = [(t, h, a, p) for found in sports.basket_days(nba)[0].values() for t, h, a, p in found if p is not None and t > now()]
+        rows = []
+        for t, h, a, p in games:
+            home, chances = markets.basketball(p)
+            best, loser = (h, a) if home else (a, h)
+            rows.append((t.strftime("%H:%M"), f"<b>{txt(best)}</b><br>contre {txt(loser)}", chances.values()))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        rows = []
+    if rows:
+        grid(("De 4 ou plus", "De 7 ou plus", "De 10 ou plus"), rows)
+        small("Chance que l'équipe en gras gagne avec cet écart, en %. « 7 ou plus » correspond au handicap -6,5.")
+    else:
+        st.html("<div>Les matchs du soir arrivent dans la journée, environ toutes les trois heures.</div>")
+    section("Ce que valent ces chances")
+    goals, hoops = markets.football_record(ledger), markets.basketball_record((nba or {}).get("games"))
+    for name, title, live_ in (("+2,5", "Plus ou moins de 2,5 buts", goals["+2,5"]), ("2 marquent", "Les deux marquent", goals["2 marquent"]),
+                               ("NBA", "Écart de 7 points", hoops)):
+        good, total = markets.PAST[name]
+        st.html(row(title, f"test : {good} sur {total}, {perf.rate(good, total)}".replace(" %", journal.NB + "%"))
+                + row("En direct", f"{live_[0]} sur {live_[1]}" if live_[1] else "aucun avis net terminé"))
+    small("Avis nets seulement. Test sur 2024-25 et 2025-26 ; en NBA, il connaissait les vrais absents, donc il est un peu optimiste. "
+          "Au hockey, notre modèle ne sait pas prévoir les buts ni les écarts : rien n'est affiché. "
+          "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
+
+
 batch, issue = read_batch()
 ledger = read_analyses()
 coverage = batch["leagues"] if batch else {}
 matches = [m for v in coverage.values() for m in v["matches"]]
 st.html(f'<div class="j-top"><b>Value Edge</b><span>{label(TODAY)}</span></div>')
-agenda, basket, hockey, record, infos = st.tabs(["Foot", "Basket", "Hockey", "Bilan", "Infos"])
+agenda, basket, hockey, other, record, infos = st.tabs(["Foot", "Basket", "Hockey", "Marchés", "Bilan", "Infos"])
 with agenda:
     if issue:
         st.warning(issue)
@@ -437,6 +495,8 @@ with hockey:
               "regarde-les avant de te faire un avis. Il se trompe environ quatre fois sur dix. Ce n'est pas un conseil de pari.")
         small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
               "Dernier calcul : " + instant(nhl["updated"]) + ".")
+with other:
+    show_markets()
 with record:
     show_promises()
     st.html('<h2 class="j-h2">Foot, cette saison en direct</h2>')
