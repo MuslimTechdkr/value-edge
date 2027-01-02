@@ -1,6 +1,5 @@
 """Value Edge · lecture privée côté serveur, sans requête sportive."""
 from datetime import date, timedelta
-from html import escape
 import os
 from pathlib import Path
 import streamlit as st
@@ -17,20 +16,18 @@ from private_store import (read_basket_for_app, read_for_app, read_hockey_for_ap
                            StorageError)
 import performance as perf
 import promises
+import views as v
+from views import txt
 from collect import LEAGUES, EMPTY_TR, stamp, now, visible_turkey, unique_events, blocking_warnings, FeedError
 
 from nhl_live import NAMES as NHL
 
-st.set_page_config(page_title="Value Edge", page_icon="⚽", layout="centered")
+st.set_page_config(page_title="Value Edge", page_icon="📈", layout="centered")
 st.html(Path(__file__).with_name("style.css"))
-ND = "non disponible"
+ND = v.ND
 MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
 DAYS = "Lundi Mardi Mercredi Jeudi Vendredi Samedi Dimanche".split()
 TODAY = now().date()
-
-
-def txt(value):
-    return escape(str(value)) if value is not None and value != "" else ND
 
 
 def label(d):
@@ -98,73 +95,99 @@ def read_batch():
 TR_SOURCE = "football-data.co.uk"
 TRIAL_NOTE = ("Examen raté de peu : 46 bons résultats sur 100, contre 42 en choisissant toujours l'équipe à domicile. "
               "L'avantage est trop petit pour être sûr. Ces matchs ne comptent pas dans les combinés.")
+SHORT_MONTHS = "JANV. FÉVR. MARS AVRIL MAI JUIN JUIL. AOÛT SEPT. OCT. NOV. DÉC.".split()
+HOME = 6  # matchs montrés sur l'accueil ; tous les autres sont dans l'onglet Matchs
 
 
-def row(left, right):
-    return f'<div class="j-row"><span><b>{txt(left)}</b></span><span>{txt(right)}</span></div>'
-
-
-def section(title):
-    st.html(f'<h2 class="j-h2">{txt(title)}</h2>')
+def section(title, side=""):
+    st.html(v.section(title, side))
 
 
 def small(text):
-    st.html(f'<div class="j-small">{txt(text)}</div>')
+    st.html(f'<div class="q-small">{txt(v.fine(text))}</div>')
 
 
-def odds(e):
-    """Les trois issues ; en jaune si l'une atteint 50 %."""
-    parts, best = perf.percents(e["probs"]), journal.favourite(e)
-    cells = ""
-    for i, name in enumerate((journal.short(e["home"]), "Match nul", journal.short(e["away"]))):
-        red = " j-red" if i == best and journal.strong(e) else ""
-        name = f"<b>{txt(name)}</b>" if i == best else txt(name)
-        cells += f'<div><span class="j-num{red}">{parts[i]}{journal.NB}%</span>{name}</div>'
-    st.html(f'<div class="j-odds">{cells}</div>')
+def when_day(day):
+    """« aujourd'hui » ou « dimanche 3 janvier »."""
+    return "aujourd’hui" if day == TODAY else label(day).lower()
 
+
+def day_of(value):
+    return date.fromisoformat(value)
+
+
+def hour(value):
+    return stamp(value).strftime("%H:%M")
+
+
+def rated(good, total):
+    return f"{good} sur {total}, {perf.rate(good, total)}".replace(" %", v.NB + "%")
+
+
+def names_of(e):
+    return [journal.short(e["home"]), journal.short(e["away"])]
+
+
+def tappable(key, html, text, names, action, *args):
+    """Carte entière tactile : le bouton du bas couvre toute la carte."""
+    with st.container(key=key):
+        st.html(html)
+        if st.button(f"{text} *{journal.plain(' – '.join(names))}*", key="b-" + key, width="stretch"):
+            action(*args)
+
+
+# --- Analyse détaillée ---
 
 def double_rows(e):
     """Double chance de chaque équipe, puis la variante avec au moins deux buts pour la plus probable."""
     names = {i: journal.short(e[k]) for i, k in ((0, "home"), (2, "away"))}
     first = perf.side(e)
-    html = "".join(row(f"{names[i]} ou nul", f"{perf.double(e, i)}{journal.NB}%") for i in (first, 2 - first))
+    html = "".join(v.row(f"{names[i]} ou nul", f"{perf.double(e, i)}{v.NB}%") for i in (first, 2 - first))
     if markets.usable(ledger, e):
-        html += row(f"{names[first]} ou nul, et 2 buts ou plus", f"{100 * markets.double_and_goals(e['goals'], first == 0):.0f}{journal.NB}%")
+        html += v.row(f"{names[first]} ou nul, et 2 buts ou plus", f"{100 * markets.double_and_goals(e['goals'], first == 0):.0f}{v.NB}%")
     return html
 
 
-@st.dialog("Fiche du match")
+def no_market():
+    return v.block("Modèle vs marché", f'<div class="q-small">Cotes du marché {ND}s pour ce match. Rien n\'est estimé à la place.</div>')
+
+
+@st.dialog("Analyse du match")
 def details(item, info):
-    home, away = (journal.short(t["name"]) for t in item["teams"])
-    score = item.get("score")
-    title = f"{home} {score[0]}–{score[1]} {away}" if score else f"{home} – {away}"
-    st.html(f"""<div class="j-kicker">{txt(LEAGUES[item['code']])}, {txt(label(date.fromisoformat(item['day'])).lower())},
-        {txt(item.get('time') or 'heure à confirmer')} à Dakar. {txt(item['status'])}.</div>
-        <div class="j-h2" style="margin-top:0">{txt(title)}</div>""")
+    names = [journal.short(t["name"]) for t in item["teams"]]
+    score, trial = item.get("score"), perf.is_trial(ledger, item["code"])
     e = perf.find(ledger, item)
+    mark = (v.TRIAL if trial else v.VALID) if e else ""
+    html = (f'<div class="q-when"><span>{txt(LEAGUES[item["code"]])}</span><b>{txt(label(day_of(item["day"])))}, {txt(item.get("time") or "heure à confirmer")}</b></div>'
+            + v.teams(names))
+    if score:
+        html += f'<div class="q-score"><b>{score[0]}–{score[1]}</b></div>'
+    st.html(html)
+    fields = v.row("Statut", item["status"])
     if e:
-        odds(e)
-        st.html(f"<div>{txt(perf.sentence({**e, "home": home, "away": away}))}</div>")
-        st.html(f'<div class="j-h2">Double chance</div>{double_rows(e)}')
-        goals = " – ".join(f"{g:.1f}".replace(".", ",") for g in e["goals"])
-        fields = (row("Buts attendus", goals) + row("Analyse calculée", instant(e["computed"]))
-                  + row("Résultats jusqu'au", perf.short_day(e["results_until"])))
+        parts, best = perf.percents(e["probs"]), journal.favourite(e)
+        st.html(v.block("Probabilités 1/N/2", v.outcomes((names[0], "Nul", names[1]), parts, best)
+                        + f'<p>{txt(perf.sentence({**e, "home": names[0], "away": names[1]}))}</p>', mark))
+        st.html(v.block("Double chance", double_rows(e)))
+        st.html(no_market())
+        fields += (v.row("Buts attendus", " – ".join(v.comma(f"{g:.1f}") for g in e["goals"])) + v.row("Analyse calculée", instant(e["computed"]))
+                   + v.row("Résultats jusqu'au", perf.short_day(e["results_until"])))
     else:
-        st.html(f'<div class="j-box">{txt(perf.why_missing(ledger, item))}</div>')
-        fields = ""
+        st.html(v.card(txt(perf.why_missing(ledger, item))))
     for team in item["teams"]:
         r = team["rank"]
         pos, pts, played = (r.get(k) for k in ("position", "points", "playedGames"))
-        fields += row(journal.short(team["name"]), f"{pos}e, {pts} pts, {played} matchs"
-                      if all(n is not None for n in [pos, pts, played]) else ND)
-    st.html(fields + row("Journée", item.get("matchday"))
-            + (row("Arbitre", item["referee"]) if item.get("referee") else ""))
-    if perf.is_trial(ledger, item["code"]):
-        st.html(f'<div class="j-box"><b>À l\'essai.</b> {txt(TRIAL_NOTE)}</div>')
+        fields += v.row(journal.short(team["name"]), f"{pos}e, {pts} pts, {played} matchs" if all(n is not None for n in [pos, pts, played]) else ND)
+    fields += v.row("Journée", item.get("matchday")) + v.row("Absences, compositions", ND)
+    if item.get("referee"):
+        fields += v.row("Arbitre", item["referee"])
+    st.html(v.block("Informations du match", fields))
+    if trial:
+        st.html(v.card(f"{v.TRIAL}<p>{txt(TRIAL_NOTE)}</p>"))
     if e and any(e["promoted"]):
         small("Nouveau club dans ce championnat cette saison : peu de résultats connus, analyse moins précise.")
     if e:
-        st.html(f'<div class="j-box">{txt(perf.WARNING)} Le modèle ne connaît ni les absences, ni les compositions, ni la cote de ce match.</div>')
+        small(perf.WARNING + " Le modèle ne connaît ni les absences, ni les compositions, ni la cote de ce match.")
     if item["code"] == "TSL":
         st.link_button("Source : " + TR_SOURCE, item["source"])
     small((TR_SOURCE if item["code"] == "TSL" else "football-data.org") + ", match mis à jour le " + instant(item.get("updated"))
@@ -172,70 +195,80 @@ def details(item, info):
           + ". Classement relevé le " + instant(info.get("rank_read")) + ".")
 
 
-def tile(item):
-    """Bouton d'un match : heure, deux clubs, puis victoire, nul et double chance de l'équipe la plus probable, ou score."""
+@st.dialog("Analyse du match")
+def details_hockey(e):
+    names, parts = [NHL[e["home"]], NHL[e["away"]]], sports.percents(e["p"])
+    st.html(f'<div class="q-when"><span>NHL</span><b>{txt(label(sports.when(e["start"]).date()))}, {hour(e["start"])}</b></div>' + v.teams(names))
+    st.html(v.block("Probabilités", v.outcomes(names, parts, 0 if e["p"] >= .5 else 1), v.VALID))
+    if e.get("book"):
+        st.html(v.block("Modèle vs marché", v.versus([e["home"], e["away"]], parts, sports.percents(e["book"]))
+                        + '<div class="q-small">Selon le bookmaker, marge retirée. Le marché compte aussi les tirs au but, pas le modèle. Un écart ne prouve pas que le modèle a raison.</div>'))
+    else:
+        st.html(no_market())
+    st.html(v.block("Absents", "".join(f'<div class="q-abs"><b>{txt(n)}</b><span>{sports.absent(x)}</span></div>' for n, x in zip(names, e["absent"]))))
+    st.html(v.block("Informations du match", v.row("Statut", "Débuté" if e["state"] == "fige" else "Avant-match") + v.row("Gardiens titulaires", ND)
+                    + v.row("Analyse calculée", instant(e["computed"]))))
+    small("Le modèle ne connaît ni les absents ni le gardien titulaire : regarde-les avant de te faire un avis. Ce n'est pas un conseil de pari.")
+
+
+@st.dialog("Analyse du match")
+def details_basket(t, home, away, p):
+    names, parts = [home, away], sports.percents(p)
+    st.html(f'<div class="q-when"><span>NBA</span><b>{txt(label(t.date()))}, {t.strftime("%H:%M")}</b></div>' + v.teams(names))
+    st.html(v.block("Probabilités", v.outcomes(names, parts, 0 if p >= .5 else 1), v.TRIAL))
+    at_home, chances = markets.basketball(p)
+    st.html(v.block("Écart au score", "".join(v.row(f"{names[0 if at_home else 1]} gagne de {n} ou plus", f"{100 * x:.0f}{v.NB}%")
+                                              for n, x in zip((4, 7, 10), chances.values())), v.TRIAL))
+    st.html(no_market())
+    st.html(v.block("Informations du match", v.row("Statut", "Débuté" if t <= now() else "Avant-match") + v.row("Absents connus", "pris en compte par le modèle")))
+    small("Modèle à l'essai : un « 80 % » vaut moins que 80 %. Ce n'est pas un conseil de pari.")
+
+
+# --- Cartes de match ---
+
+def tile(item, place):
+    """Carte d'un match de foot : équipes, victoire, nul, double chance, ou score."""
     e, info = perf.find(ledger, item), coverage[item["code"]]
-    names = [journal.plain(journal.short(t["name"])) for t in item["teams"]]
-    best = journal.favourite(e) if e else None
-    bold = perf.side(e) if e and not item.get("score") else best
-    teams = " ".join(f"**{n}**" if bold == i * 2 else f":small[{n}]" for i, n in enumerate(names))
-    status = item.get("time") or "Heure à confirmer"
+    names = [journal.short(t["name"]) for t in item["teams"]]
+    when = item.get("time") or "Heure à confirmer"
     if item["status"] != "Programmé":
-        status = item["status"]
+        when = item["status"]
     if info.get("stale"):
-        status += ", archive"
-    kind, number = "simple", ""
-    if item.get("score"):
-        kind, number = "score", f"{item['score'][0]}–{item['score'][1]}"
-        if e and e["state"] == "termine":
-            status += ", modèle : " + ("bon" if perf.outcome(e["result"]) == best else "raté")
-            if perf.outcome(e["result"]) == 1 != best:
-                status += ", double chance bonne"
-    elif e:
-        parts, both = perf.percents(e["probs"]), perf.double(e)
-        kind = "trionet" if both >= perf.DOUBLE else "trio"
-        number = f"{parts[bold]}` `{parts[1]}` `{both}"
-        if best == 1:
-            status += ", nul favori"
-    status += " " + LEAGUES[item["code"]]
-    text = f"*{journal.plain(status)}* {teams}" + (f" `{number}`" if number else "")
-    if st.button(text, key=f"{kind}-{item['id']}", width="stretch"):
-        details(item, info)
+        when += ", archive"
+    parts = perf.percents(e["probs"]) if e else None
+    best = journal.favourite(e) if e else None
+    score = f"{item['score'][0]}–{item['score'][1]}" if item.get("score") else None
+    extra = verdict = ""
+    if score and e and e["state"] == "termine":
+        real = perf.outcome(e["result"])
+        verdict = v.badge("Réussi") if real == best else v.badge("Échec", "rouge")
+        if real == 1 != best:
+            verdict += v.badge("Double chance réussie", "bleu")
+    elif e and not score:
+        both = perf.double(e)
+        extra = v.double(names[0 if perf.side(e) == 0 else 1], both, both >= perf.DOUBLE)
+    tappable(f"carte-{place}-{item['id']}", v.match(LEAGUES[item["code"]], when, names, parts, best, extra, score, verdict),
+             "Voir l'analyse" if e else "Voir la fiche", names, details, item, info)
 
 
-def trio_head():
-    st.html('<div class="t-mk t-mkh"><span></span><i>Gagne</i><i>Nul</i><i>Gagne ou nul</i></div>')
+def tile_hockey(e, place):
+    names, parts = [NHL[e["home"]], NHL[e["away"]]], sports.percents(e["p"])
+    when = hour(e["start"]) + (", débuté" if e["state"] == "fige" else "")
+    tappable(f"carte-{place}-nhl-{e['start']}-{e['home']}", v.match("NHL", when, names, parts, 0 if e["p"] >= .5 else 1),
+             "Bookmaker et absents", names, details_hockey, e)
 
+
+def tile_basket(t, home, away, p, place):
+    when = t.strftime("%H:%M") + (", débuté" if t <= now() else "")
+    tappable(f"carte-{place}-nba-{t.isoformat()}-{home}", v.match("NBA, à l'essai", when, [home, away], sports.percents(p), 0 if p >= .5 else 1),
+             "Voir l'analyse", [home, away], details_basket, t, home, away, p)
+
+
+# --- Combinés et favoris ---
 
 def pick_of(x):
     home, away = journal.short(x["home"]), journal.short(x["away"])
     return (home, f"Nul {home} – {away}", away)[x["pick"]], f"{home} – {away}"
-
-
-def pitch(players, surface="foot"):
-    """Équipes placées comme des joueurs sur le terrain du sport : (chance, nom, en jaune), la plus nette d'abord."""
-    players = sorted(players, key=lambda x: (-x[0], x[1]))
-    lines = ""
-    for i in range(0, len(players), 3):
-        lines += '<div class="t-line">' + "".join(f'<div{" class=t-jour" if yellow else ""}><i>{100 * p:.0f}</i>{txt(name)}</div>'
-                                                  for p, name, yellow in players[i:i + 3]) + "</div>"
-    return f'<div class="t-pitch t-{surface}">{lines}</div>'
-
-
-def combo_pitch(found):
-    """Équipes des deux combinés. En jaune, celles du combiné du jour. Patinoire si tout est du hockey."""
-    daily = {x["id"] for x in found.get("jour", {}).get("legs", [])}
-    legs = {x["id"]: x for kind in combos.KINDS for x in found.get(kind, {}).get("legs", [])}
-    return pitch([(x["p"], pick_of(x)[0], k in daily) for k, x in legs.items()],
-                 "hockey" if all(x["code"] == "NHL" for x in legs.values()) else "foot")
-
-
-def favourites(games, surface):
-    """Favoris des prochains matchs d'un sport, sur son terrain : (équipe à domicile, équipe à l'extérieur, chance à domicile)."""
-    if games:
-        section("Les favoris")
-        st.html(pitch([(max(p, 1 - p), h if p >= .5 else a, max(sports.percents(p)) >= 60) for h, a, p in games], surface))
-        small("Chance de gagner, en %. En jaune à partir de 60.")
 
 
 def show_combos(day):
@@ -243,21 +276,18 @@ def show_combos(day):
     found = ((ledger or {}).get("combos") or {}).get(day.isoformat(), {})
     if not found:
         return
-    section("Combinés, " + ("aujourd’hui" if day == TODAY else label(day).lower()))
-    cells = details_ = ""
+    section("Combinés, " + when_day(day))
+    details_ = ""
     for kind, name in combos.KINDS.items():
         c = found.get(kind)
         if not c:
             continue
-        state = {"gagne": ", gagné", "perdu": ", perdu", "annule": ", annulé"}.get(c["state"], "")
-        n = len(c["legs"])
-        cells += (f'<div{" class=t-jour" if kind == "jour" else ""}><b>{txt(name)}{state}</b><span class="j-num">{combos.chance(c["p"])}</span>'
-                  f'{f"Les {n} en jaune" if kind == "jour" else f"{n} équipes"}, cote {combos.odds(c["p"])}</div>')
-        details_ += f'<div class="j-h2">{txt(name)}</div>'
-        for x in c["legs"]:
+        st.html(v.combo(name, c["state"], combos.chance(c["p"]), combos.odds(c["p"]), [(x["p"], pick_of(x)[0]) for x in c["legs"]], kind == "jour"))
+        details_ += f'<h3 class="q-h3">{txt(name)}</h3>'
+        for x in sorted(c["legs"], key=lambda x: x["kickoff"]):
             pick, game = pick_of(x)
-            details_ += row(pick, f"{game}{', hockey' if x['code'] == 'NHL' else ''}, {combos.chance(x['p'])}")
-    st.html(f'<div class="t-two">{cells}</div>{combo_pitch(found)}')
+            details_ += (f'<div class="q-res"><div><b>{txt(pick)}</b><small>{hour(x["kickoff"])}, {txt(game)}{", hockey" if x["code"] == "NHL" else ""}</small></div>'
+                         f'<span>{combos.chance(x["p"])}</span></div>')
     with st.expander("Voir les matchs des combinés"):
         st.html(details_)
     if any(x["code"] == "NHL" for c in found.values() for x in c["legs"]):
@@ -267,100 +297,53 @@ def show_combos(day):
 
 
 def sure_line(e):
-    """Un favori net : heure, équipes, chance de l'équipe en gras."""
+    """Un favori net : heure, équipes, chance."""
     best = journal.favourite(e)
-    names = "".join(f"<span>{'<b>' if best == i * 2 else ''}{txt(journal.short(n))}{'</b>' if best == i * 2 else ''}</span>"
-                    for i, n in enumerate((e["home"], e["away"])))
-    return (f'<div class="t-match"><small>{stamp(e["kickoff"]).strftime("%H:%M")}</small>'
-            f'<span>{names}</span><i>{perf.percents(e["probs"])[best]}</i></div>')
+    return v.line(hour(e["kickoff"]), names_of(e), best // 2 if best != 1 else None, perf.percents(e["probs"])[best])
 
 
 def show_sure():
     """Favoris les plus nets du prochain jour, les jours suivants repliés."""
     days = perf.sure(ledger, now())
     if not days:
-        return False
+        return
     first, *later = days
-    day = date.fromisoformat(first)
-    section("Les plus sûrs, " + ("aujourd’hui" if day == TODAY else label(day).lower()))
-    st.html("".join(map(sure_line, days[first])))
+    section("Les plus sûrs, " + when_day(day_of(first)))
+    st.html(v.card("".join(map(sure_line, days[first]))))
     if later:
         with st.expander("Voir les jours suivants"):
-            st.html("".join(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>' + "".join(map(sure_line, days[d])) for d in later))
+            st.html("".join(f'<h3 class="q-h3">{label(day_of(d))}</h3>' + "".join(map(sure_line, days[d])) for d in later))
     good, total = perf.sure_record(ledger)
     past = perf.SURE_PAST
-    small(f"Favoris à {perf.SURE}{journal.NB}% ou plus. Testé sur deux saisons passées : {perf.rate(past['hits'], past['n'])} de réussite, donc environ un raté sur cinq. "
+    small(f"Favoris à {perf.SURE}{v.NB}% ou plus. Testé sur deux saisons passées : {perf.rate(past['hits'], past['n'])} de réussite, donc environ un raté sur cinq. "
           + (f"En direct : {good} sur {total}. " if total else "") + "Leurs cotes sont petites : rien ne prouve que parier dessus rapporte.")
-    return True
 
 
-def duel(kicker, home, away, p, more=False):
-    """Un match à deux issues : heure, équipes, chance du favori en gras."""
-    best = 0 if p >= .5 else 1
-    names = "".join(f"<span>{'<b>' if i == best else ''}{txt(n)}{'</b>' if i == best else ''}</span>" for i, n in enumerate((home, away)))
-    st.html(f'<div class="t-match{" t-more" if more else ""}"><small>{kicker}</small><span>{names}</span><i>{sports.percents(p)[best]}</i></div>')
+def favourites(games):
+    """Favoris des prochains matchs d'un sport, le plus net d'abord : (équipe à domicile, équipe à l'extérieur, chance à domicile)."""
+    if games:
+        section("Les favoris")
+        found = sorted(((max(p, 1 - p), h if p >= .5 else a) for h, a, p in games), key=lambda x: (-x[0], x[1]))
+        st.html('<div class="q-chips">' + "".join(f'<span{" class=q-on" if round(100 * p) >= 60 else ""}>{txt(n)} <b>{100 * p:.0f}</b></span>' for p, n in found) + "</div>")
+        small("Chance de gagner, en %. En vert à partir de 60.")
 
 
-def bars(lines):
-    """Une barre par tranche : remplie jusqu'au réel, trait jaune à la chance annoncée."""
-    st.html("".join(f'<div class="t-bar"><span>{txt(name)}</span><div><u style="width:{100 * real:.0f}%"></u>'
-                    f'<s style="left:{100 * told:.0f}%"></s></div><b>{100 * real:.0f}</b></div>' for name, told, real in lines))
-
-
-def show_promises():
-    """Quand le modèle annonce 70 %, est-ce que ça arrive 7 fois sur 10 ?"""
-    sports_ = {"Foot": promises.football(ledger), "Hockey": promises.two_way((nhl or {}).get("games")),
-               "Basket, à l'essai": promises.two_way((nba or {}).get("games"))}
-    section("Promesses tenues ?")
-    st.html("<div>Quand le modèle annonce 70 %, est-ce que ça arrive vraiment 7 fois sur 10 ?</div>")
-    lines, history = "", {}
-    for name, rows in sports_.items():
-        x = promises.summary(rows)
-        lines += (f'<div class="t-vow"><b>{txt(name)}</b><span>{txt(x["view"] if x else "aucun match terminé")}</span>'
-                  + (f'<small>{x["hits"]} bons résultats sur {x["n"]}. Annoncé {100 * x["told"]:.0f}{journal.NB}%, réel {100 * x["real"]:.0f}{journal.NB}%. Normal : entre {x["normal"][0]} et {x["normal"][1]}.</small>' if x else "")
-                  + "</div>")
-        for monday, v in promises.weeks(rows):
-            history.setdefault(monday, []).append(row(name.split(",")[0], f"{v['hits']} sur {v['n']}, annoncé {100 * v['told']:.0f}{journal.NB}%"))
-    st.html(lines)
-    if history:
-        with st.expander("Semaine par semaine"):
-            st.html("".join(f'<div class="j-h2">Semaine du {w.day} {MONTHS[w.month - 1]}</div>' + "".join(history[w]) for w in sorted(history, reverse=True)))
-    live_foot = sports_["Foot"]
-    if len(live_foot) >= promises.LEAST:
-        st.html("<div><b>Foot, cette saison, par chance annoncée</b></div>")
-        bars([(name, x["told"], x["real"]) for name, x in promises.bands(live_foot) if x])
-    st.html("<div><b>Foot, test sur 2024-25 et 2025-26</b></div>")
-    bars([(name, told, real) for (*_, name), (_, told, real) in zip(promises.BANDS, promises.PAST)])
-    small("Barre : réussite réelle, en %. Trait jaune : chance annoncée. Une barre qui dépasse le trait veut dire que le modèle était trop prudent. "
-          f"Avec peu de matchs, l'écart vient surtout du hasard : aucun avis avant {promises.LEAST} matchs. « Pas d'écart net » ne prouve pas que les chances sont parfaites.")
-
-
-def grid(heads, lines, nets, both=False):
-    """Tableau : match à gauche, trois chances à droite, en jaune à partir du seuil de chaque colonne (ou, si `both`, pour un non net)."""
-    html = f'<div class="t-mk t-mkh"><span></span>{"".join(f"<i>{txt(h)}</i>" for h in heads)}</div>'
-    for kicker, names, chances in lines:
-        cells = ""
-        for p, net in zip(chances, nets):
-            c = round(100 * p)
-            cells += f'<i{" class=t-net" if c >= net or both and 100 - c >= net else ""}>{c}</i>'
-        html += f'<div class="t-mk"><span>{f"<small>{kicker}</small>" if kicker else ""}{names}</span>{cells}</div>'
-    st.html(html)
-
+# --- Marchés ---
 
 def market_lines(kind, e):
     """Lignes d'un match pour le marché choisi."""
-    hour = stamp(e["kickoff"]).strftime("%H:%M")
-    home, away = (txt(journal.short(e[k])) for k in ("home", "away"))
+    at = hour(e["kickoff"])
+    home, away = map(txt, names_of(e))
     if kind == "Buts":
-        return [(hour, f"{home}<br>{away}", markets.football(e["goals"]).values())]
+        return [(at, f"{home}<br>{away}", markets.football(e["goals"]).values())]
     if kind == "Par équipe":
-        return [(hour, home, markets.team(e["goals"][0]).values()), ("", away, markets.team(e["goals"][1]).values())]
+        return [(at, home, markets.team(e["goals"][0]).values()), ("", away, markets.team(e["goals"][1]).values())]
     first, chances = markets.handicap(e["goals"])
     best, other_ = (home, away) if first else (away, home)
-    return [(hour, f"<b>{best}</b><br>{other_}", chances.values())]
+    return [(at, f"<b>{best}</b><br>{other_}", chances.values())]
 
 
-MARKETS = {  # titre, colonnes, seuils du jaune, aide
+MARKETS = {  # titre, colonnes, seuils du vert, aide
     "Buts": ("Buts du match", ("Plus de 1,5 but", "Plus de 2,5 buts", "Les deux marquent"), (85, 65, 65),
              "Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. « Les deux marquent » est à l'essai : à peine mieux que la moyenne du championnat."),
     "Par équipe": ("Buts d'une seule équipe", ("Plus de 0,5 but", "Plus de 1,5 but", "Plus de 2,5 buts"), (85, 65, 65),
@@ -374,18 +357,16 @@ def show_football_market(kind):
     title, heads, nets, help_ = MARKETS[kind]
     days = markets.coming(ledger, now())
     first, *later = days or [None]
-    day = date.fromisoformat(first) if first else None
-    section(title + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
+    section(title + (", " + when_day(day_of(first)) if first else ""))
     if first:
-        grid(heads, [x for e in days[first] for x in market_lines(kind, e)], nets, kind == "Buts")
+        st.html(v.grid(heads, [x for e in days[first] for x in market_lines(kind, e)], nets, kind == "Buts"))
         if later:
             with st.expander("Voir les jours suivants"):
                 for d in later:
-                    st.html(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>')
-                    grid(heads, [x for e in days[d] for x in market_lines(kind, e)], nets, kind == "Buts")
+                    st.html(f'<h3 class="q-h3">{label(day_of(d))}</h3>' + v.grid(heads, [x for e in days[d] for x in market_lines(kind, e)], nets, kind == "Buts"))
     else:
-        st.html("<div>Aucun match analysé pour l'instant.</div>")
-    small(help_ + " En jaune : avis net.")
+        st.html(v.card("Aucun match analysé pour l'instant."))
+    small(help_ + " En vert : avis net.")
 
 
 def show_scorers():
@@ -395,26 +376,23 @@ def show_scorers():
         days, (good, total) = scorers.coming(book, now()), scorers.record(book)
     except (KeyError, TypeError, ValueError, AttributeError):
         days, good, total = {}, 0, 0
-    lines = lambda found: "".join(
-        f'<div class="t-match"><small>{stamp(g["kickoff"]).strftime("%H:%M")}</small><span><span><b>{txt(x["name"])}</b></span>'
-        f'<span>{txt(journal.short(g["home"]))} – {txt(journal.short(g["away"]))}</span></span><i>{round(100 * x["p"])}</i></div>' for g, x in found)
+
+    def lines(found):
+        return "".join(v.line(hour(g["kickoff"]), [x["name"]], 0, round(100 * x["p"]), f"<small>{txt(' – '.join(names_of(g)))}</small>") for g, x in found)
     first, *later = days or [None]
-    day = date.fromisoformat(first) if first else None
-    section("Buteurs probables" + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
-    st.html('<div class="j-box"><b>À l\'essai, jamais sûr.</b> Même le meilleur buteur marque environ un match sur deux. '
-            'Le modèle ne sait pas qui est blessé, suspendu ou remplaçant : vérifie la composition.</div>')
+    section("Buteurs probables" + (", " + when_day(day_of(first)) if first else ""), v.TRIAL)
+    st.html(v.card("<b>Jamais sûr.</b> Même le meilleur buteur marque environ un match sur deux. "
+                   "Le modèle ne sait pas qui est blessé, suspendu ou remplaçant : vérifie la composition."))
     if first:
-        st.html(lines(days[first]))
+        st.html(v.card(lines(days[first])))
         if later:
             with st.expander("Voir les jours suivants"):
-                st.html("".join(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>' + lines(days[d]) for d in later))
+                st.html("".join(f'<h3 class="q-h3">{label(day_of(d))}</h3>' + lines(days[d]) for d in later))
     else:
-        st.html("<div>Aucun joueur au-dessus de 35 % pour l'instant.</div>")
+        st.html(v.card("Aucun joueur au-dessus de 35 % pour l'instant."))
     small("Chance de marquer au moins un but, en %. Seuls les joueurs à 35 % ou plus sont proposés.")
-    section("Ce que valent ces chances")
-    hits, n = scorers.PAST
-    st.html(row("Premier League 2024-25 et 2025-26", f"test : {hits} sur {n}, {perf.rate(hits, n)}".replace(" %", journal.NB + "%"))
-            + row("En direct", f"{good} sur {total}" if total else "aucun match terminé"))
+    st.html(v.block("Ce que valent ces chances", v.row("Test, Premier League 2024-25 et 2025-26", rated(*scorers.PAST))
+                    + v.row("En direct", f"{good} sur {total}" if total else "aucun match terminé")))
     small("Annoncé en moyenne 43 %, réel 41 %. Testé en Angleterre seulement ; les autres championnats ne sont pas vérifiés. "
           "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
 
@@ -429,71 +407,55 @@ def show_stats():
     except (KeyError, TypeError, ValueError, AttributeError):
         days, tally = {}, stats_live.record(None)
     titles = {"fautes": "Fautes", "tirs": "Tirs", "cartons": "Cartons"}
-    line = lambda x: str(x).replace(".", ",")
 
     def rows(games, pairs):
-        return [(stamp(g["kickoff"]).strftime("%H:%M"), f"{txt(journal.short(g['home']))}<br>{txt(journal.short(g['away']))}",
-                 [stats_model.over(k, g["mean"][k], x) for k, x in pairs]) for g in games]
+        return [(hour(g["kickoff"]), "<br>".join(map(txt, names_of(g))), [stats_model.over(k, g["mean"][k], x) for k, x in pairs]) for g in games]
     main = [(k, x.main) for k, x in stats_model.STATS.items()]
     first, *later = days or [None]
-    day = date.fromisoformat(first) if first else None
-    section("Fautes, tirs, cartons" + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
-    st.html('<div class="j-box"><b>À l\'essai.</b> Total des deux équipes. Angleterre, Espagne, Italie, Allemagne et France.</div>')
+    section("Fautes, tirs, cartons" + (", " + when_day(day_of(first)) if first else ""), v.TRIAL)
+    st.html(v.card("Total des deux équipes. Angleterre, Espagne, Italie, Allemagne et France."))
     nets = (markets.CLEAR, 80, markets.CLEAR)  # plus de 24,5 tirs arrive déjà sept fois sur dix cette saison
     if first:
-        heads = [f"Plus de {line(x)} {titles[k].lower()}" for k, x in main]
-        grid(heads, rows(days[first], main), nets, True)
+        heads = [f"Plus de {v.comma(x)} {titles[k].lower()}" for k, x in main]
+        st.html(v.grid(heads, rows(days[first], main), nets, True))
         with st.expander("Autres lignes, ce jour"):
             for k, x in stats_model.STATS.items():
-                st.html(f'<div class="j-h2">{titles[k]}</div>')
-                grid([f"Plus de {line(n)}" for n in x.lines], rows(days[first], [(k, n) for n in x.lines]), (80 if k == "tirs" else markets.CLEAR,) * 3, True)
+                st.html(f'<h3 class="q-h3">{titles[k]}</h3>' + v.grid([f"Plus de {v.comma(n)}" for n in x.lines], rows(days[first], [(k, n) for n in x.lines]),
+                                                                       (80 if k == "tirs" else markets.CLEAR,) * 3, True))
         if later:
             with st.expander("Voir les jours suivants"):
                 for d in later:
-                    st.html(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>')
-                    grid(heads, rows(days[d], main), nets, True)
+                    st.html(f'<h3 class="q-h3">{label(day_of(d))}</h3>' + v.grid(heads, rows(days[d], main), nets, True))
     else:
-        st.html("<div>Aucun match analysé pour l'instant.</div>")
-    small("Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. En jaune : avis net, à partir de 65 % (80 % pour les tirs, car plus de 24,5 est fréquent). Un carton jaune ou rouge compte un : "
+        st.html(v.card("Aucun match analysé pour l'instant."))
+    small("Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. En vert : avis net, à partir de 65 % (80 % pour les tirs, car plus de 24,5 est fréquent). Un carton jaune ou rouge compte un : "
           "vérifie la règle de ton bookmaker. Les tirs comptent tous les tirs, cadrés ou non.")
-    section("Ce que valent ces chances")
+    html = ""
     for k, title in titles.items():
-        (good, total), (new, seen), (now_, done) = stats_model.PAST[k], stats_model.NEW[k], tally[k]
-        st.html(row(title, f"test : {good} sur {total}, {perf.rate(good, total)}".replace(" %", journal.NB + "%"))
-                + row("Cette saison, avant la mise en ligne", f"{new} sur {seen}, {perf.rate(new, seen)}".replace(" %", journal.NB + "%"))
-                + row("En direct", f"{now_} sur {done}" if done else "aucun avis net terminé"))
+        good, total = tally[k]
+        html += (f'<h3 class="q-h3">{title}</h3>' + v.row("Test", rated(*stats_model.PAST[k])) + v.row("Cette saison, avant la mise en ligne", rated(*stats_model.NEW[k]))
+                 + v.row("En direct", f"{good} sur {total}" if total else "aucun avis net terminé"))
+    st.html(v.block("Ce que valent ces chances", html))
     small("Avis nets seulement, sur les lignes 24,5 fautes, 24,5 tirs et 4,5 cartons. Test sur 2024-25 et 2025-26. Le modèle ne connaît ni l'arbitre ni les compositions. "
           "Les corners sont presque imprévisibles : rien n'est affiché. Aucune comparaison avec les cotes : rien ne prouve que parier dessus rapporte.")
 
 
 def show_nba_market():
-    section("Écart en NBA, à l'essai")
-    try:
-        games = [(t, h, a, p) for found in sports.basket_days(nba)[0].values() for t, h, a, p in found if p is not None and t > now()]
-        rows = []
-        for t, h, a, p in games:
-            home, chances = markets.basketball(p)
-            best, loser = (h, a) if home else (a, h)
-            rows.append((t.strftime("%H:%M"), f"<b>{txt(best)}</b><br>contre {txt(loser)}", chances.values()))
-    except (KeyError, TypeError, ValueError, AttributeError):
-        rows = []
+    section("Écart en NBA", v.TRIAL)
+    rows = []
+    for t, h, a, p in [x for found in basket_coming.values() for x in found if x[3] is not None and x[0] > now()]:
+        home, chances = markets.basketball(p)
+        best, loser = (h, a) if home else (a, h)
+        rows.append((t.strftime("%H:%M"), f"<b>{txt(best)}</b><br>contre {txt(loser)}", chances.values()))
     if rows:
-        grid(("De 4 ou plus", "De 7 ou plus", "De 10 ou plus"), rows, (markets.CLEAR,) * 3)
-        small("Chance que l'équipe en gras gagne avec cet écart, en %. « 7 ou plus » correspond au handicap -6,5. En jaune : avis net.")
+        st.html(v.grid(("De 4 ou plus", "De 7 ou plus", "De 10 ou plus"), rows, (markets.CLEAR,) * 3))
+        small("Chance que l'équipe en gras gagne avec cet écart, en %. « 7 ou plus » correspond au handicap -6,5. En vert : avis net.")
     else:
-        st.html("<div>Les matchs du soir arrivent dans la journée, environ toutes les trois heures.</div>")
-
-
-def show_markets():
-    """Marchés calculés à partir des prévisions déjà affichées ailleurs."""
-    # Sous-onglets plutôt qu'un bouton : aucun nouveau calcul, et la page reste sur « Marchés ».
-    kinds = ["Buts", "Buteurs", "Par équipe", "Handicap", "Stats", "NBA"]
-    for kind, tab in zip(kinds, st.tabs(kinds)):
-        with tab:
-            show_market(kind)
+        st.html(v.card("Les matchs du soir arrivent dans la journée, environ toutes les trois heures."))
 
 
 def show_market(kind):
+    """Marchés calculés à partir des prévisions déjà affichées ailleurs."""
     if kind in ("Stats", "Buteurs"):
         (show_stats if kind == "Stats" else show_scorers)()
         return
@@ -501,42 +463,225 @@ def show_market(kind):
         show_nba_market()
     else:
         show_football_market(kind)
-    section("Ce que valent ces chances")
     live_ = {**markets.football_record(ledger), "NBA": markets.basketball_record((nba or {}).get("games"))}
     titles = {"Buts": {"+2,5": "Plus ou moins de 2,5 buts", "2 marquent": "Les deux marquent"}, "Par équipe": {"equipe +1,5": "Plus de 1,5 but"},
               "Handicap": {"favori -1,5": "Favori -1,5", "autre +1,5": "L'autre +1,5"}, "NBA": {"NBA": "Écart de 7 points"}}[kind]
+    html = ""
     for name, title in titles.items():
-        good, total = markets.PAST[name]
-        st.html(row(title, f"test : {good} sur {total}, {perf.rate(good, total)}".replace(" %", journal.NB + "%"))
-                + row("En direct", f"{live_[name][0]} sur {live_[name][1]}" if live_[name][1] else "aucun avis net terminé"))
+        mark = v.TRIAL if name in ("2 marquent", "NBA") else ""
+        html += (f'<h3 class="q-h3">{title} {mark}</h3>' + v.row("Test", rated(*markets.PAST[name]))
+                 + v.row("En direct", f"{live_[name][0]} sur {live_[name][1]}" if live_[name][1] else "aucun avis net terminé"))
+    st.html(v.block("Ce que valent ces chances", html))
     small(f"Chances de {markets.CLEAR} % ou plus seulement. Test sur 2024-25 et 2025-26"
           + (" ; il connaissait les vrais absents, donc il est un peu optimiste. " if kind == "NBA" else ". ")
           + "La cote juste est 100 divisé par le chiffre. Rien ne prouve que parier dessus rapporte, et ce n'est pas un conseil de pari.")
 
 
+# --- Bilan ---
+
+def history(rows):
+    """Réussite par jour tant que l'historique a moins de trois semaines, puis par semaine. Huit colonnes au plus."""
+    weekly = promises.weeks(rows)
+    if len(weekly) >= 3:
+        return "Par semaine", [(f"{w.day}/{w.month}", x["hits"], x["n"]) for w, x in reversed(weekly[:8])]
+    days = {}
+    for day, _, good in rows:
+        days.setdefault(day, []).append(good)
+    return "Par jour", [(f"{d.day}/{d.month}", sum(days[d]), len(days[d])) for d in sorted(days)[-7:]]
+
+
+def show_record(kicker, hits, n, rows, compare=""):
+    """Performance, graphique et promesses d'un sport."""
+    if not n:
+        st.html(v.block("Performance, en direct", '<div class="q-small">Aucun match analysé n\'est encore terminé. Chaque analyse est enregistrée avant '
+                        "le coup d'envoi, puis comparée au résultat, réussite ou échec.</div>"))
+        return
+    name, found = history(rows)
+    chart = f'<div class="q-small">{name}, réussite en %</div>{v.columns(found)}' if n >= v.LEAST else ""
+    st.html(v.performance(hits, n, kicker, chart + compare))
+    if n < 100:
+        small("Moins de 100 matchs : trop peu pour juger le modèle.")
+    x = promises.summary(rows)
+    if x:
+        st.html(v.block("Promesses tenues ?", v.row("Annoncé par le modèle", f"{100 * x['told']:.0f}{v.NB}%") + v.row("Réel", f"{100 * x['real']:.0f}{v.NB}%")
+                        + v.row("Bons résultats", f"{x['hits']} sur {x['n']}") + v.row("Fourchette normale", f"entre {x['normal'][0]} et {x['normal'][1]}")
+                        + v.row("Avis", x["view"])))
+        with st.expander("Semaine par semaine"):
+            st.html("".join(v.row(f"Semaine du {w.day} {MONTHS[w.month - 1]}", f"{y['hits']} sur {y['n']}, annoncé {100 * y['told']:.0f}{v.NB}%") for w, y in promises.weeks(rows)))
+    if len(rows) >= promises.LEAST:
+        bands = [(name, y["told"], y["real"]) for name, y in promises.bands(rows) if y]
+        st.html(v.block("Calibration, cette saison", v.calibration(bands)))
+
+
+def show_results(items):
+    """Cinq derniers résultats, la suite repliée."""
+    if items:
+        st.html(v.block("Derniers résultats", v.results(items[:5])))
+        if len(items) > 5:
+            with st.expander("Voir plus de résultats"):
+                st.html(v.results(items[5:]))
+
+
+def football_results():
+    done = [e for e in (ledger or {}).get("matches", {}).values() if e["state"] == "termine" and not perf.is_trial(ledger, e["code"])]
+    out = []
+    for e in sorted(done, key=lambda e: (e["kickoff"], e["id"]), reverse=True)[:20]:
+        best, real = perf.pick(e["probs"]), perf.outcome(e["result"])
+        names = names_of(e)
+        under = f"Prévu : {(names[0], 'nul', names[1])[best]}, {perf.percents(e['probs'])[best]}{v.NB}%" + (". Double chance réussie" if real == 1 != best else "")
+        out.append((" – ".join(names), f"{e['result'][0]}–{e['result'][1]}", real == best, under))
+    return out
+
+
+def hockey_line(e):
+    (h, a), tie = e["score"], e["score"][0] == e["score"][1]
+    return (f"{NHL[e['home']]} – {NHL[e['away']]}", f"{h}–{a}", None if tie else (e["p"] > .5) == (h > a),
+            "Tirs au but, non compté" if tie else f"Prévu : {NHL[e['home'] if e['p'] > .5 else e['away']]}, {max(sports.percents(e['p']))}{v.NB}%")
+
+
+def basket_line(x):
+    h, a, hp, ap, more, p = x
+    under = ", ".join(t for t in ("après prolongation" if more else "", f"prévu : {h if p > .5 else a}, {max(sports.percents(p))}{v.NB}%" if p is not None else "") if t)
+    return f"{h} – {a}", f"{hp}–{ap}", None if p is None else (p > .5) == (hp > ap), under[:1].upper() + under[1:]
+
+
+def footer():
+    if batch:
+        small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")
+    st.markdown(":small[[Football data provided by the Football-Data.org API](https://www.football-data.org/). "
+                "Cotes, tirs et Süper Lig : [football-data.co.uk](https://www.football-data.co.uk/). "
+                "Buts attendus : [XG Mind](https://xgmind.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptés.]")
+
+
+def basket_sources():
+    if nba:
+        small("Le chiffre en vert est la chance, en %, de l'équipe favorite. Prévisions calculées le jour du match, avec les absents connus. Heures de Dakar, résultats classés par jour américain. Ce n'est pas un conseil de pari.")
+        small("Sources : BALLDONTLIE (matchs), SportsDataverse, CC BY 4.0, d'après ESPN (joueurs, absents). Dernier relevé : " + instant(nba["season"].get("retrieved_at")) + ".")
+
+
+def hockey_sources():
+    if nhl:
+        small("Le chiffre en vert est la chance, en %, de l'équipe favorite, si le match ne va pas aux tirs au but. Le modèle ne connaît ni les absents ni le gardien titulaire : "
+              "regarde-les avant de te faire un avis. Il se trompe environ quatre fois sur dix. Ce n'est pas un conseil de pari.")
+        small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
+              "Dernier calcul : " + instant(nhl["updated"]) + ".")
+
+
+def basket_notice():
+    text = v.fine("Il a raté son premier examen : 63 bons résultats sur 100, contre 51 sans modèle, mais des chances souvent trop hautes. "
+                  "Un « 80 % » vaut moins que 80 %. Verdict du nouvel essai après 300 matchs, vers mi-février.")
+    st.html(v.card(f"{v.TRIAL}<p>{text}</p>"))
+
+
+def no_hockey():
+    if not nhl:
+        small("Analyses NHL en attente du premier relevé.")
+    else:
+        st.html(v.card("<b>Pas de match analysé pour l'instant.</b> Les matchs du soir arrivent chaque matin."))
+
+
+def summary_card(day, chances, mark):
+    """Nombre d'analyses du jour et de probabilités nettes, comptées sur les matchs affichés."""
+    st.html(v.summary("Analyses du jour" if day == TODAY else "Analyses, " + label(day).lower(), mark,
+                      ((len(chances), "Matchs analysés"), (sum(c >= 70 for c in chances), f"Probabilités ≥ 70{v.NB}%"))))
+
+
+# --- Données ---
+
 batch, issue = read_batch()
 ledger = read_analyses()
 coverage = batch["leagues"] if batch else {}
-matches = [m for v in coverage.values() for m in v["matches"]]
-st.html(f'<div class="j-top"><b>Value Edge</b><span>{label(TODAY)}</span></div>')
-agenda, basket, hockey, other, record, infos = st.tabs(["Foot", "Basket", "Hockey", "Marchés", "Bilan", "Infos"])
-with agenda:
+matches = [m for x in coverage.values() for m in x["matches"]]
+nba, nhl = read_other("basket"), read_other("hockey", sports.checked_hockey)
+try:
+    basket_coming, basket_done = sports.basket_days(nba)
+except (KeyError, TypeError, ValueError, AttributeError):
+    nba, basket_coming, basket_done = None, {}, {}
+hockey_coming, hockey_done = sports.hockey_days(nhl)
+# Les combinés du jour, ou à défaut du prochain jour de match, dès l'ouverture.
+next_combos = min((day_of(d) for d in ((ledger or {}).get("combos") or {}) if d >= TODAY.isoformat()), default=None)
+ahead = perf.ahead(ledger, now())
+
+
+def header():
+    st.html(v.top(f"{TODAY.day} {SHORT_MONTHS[TODAY.month - 1]} {TODAY.year}", now().strftime("%H:%M")))
+
+
+def warnings():
     if issue:
         st.warning(issue)
     elif blocking_warnings(batch["warnings"]):
         st.warning("Couverture partielle : " + ", ".join(blocking_warnings(batch["warnings"])))
-    archived = [f"{LEAGUES[k]}, {instant(v.get('read'))}" for k, v in coverage.items() if v.get("stale")]
+    archived = [f"{LEAGUES[k]}, {instant(x.get('read'))}" for k, x in coverage.items() if x.get("stale")]
     if archived:
         st.warning("Relevés conservés, à vérifier : " + " / ".join(archived))
-    ahead = perf.ahead(ledger, now())
     if ahead and perf.old(ledger, now()):
         st.warning("Analyses à actualiser. Dernier calcul le " + instant(ledger["updated"]) + ".")
-    # Les combinés du jour, ou à défaut du prochain jour de match, dès l'ouverture.
-    next_combos = min((date.fromisoformat(d) for d in ((ledger or {}).get("combos") or {}) if d >= TODAY.isoformat()), default=None)
+
+
+def next_title(day):
+    section("Matchs à venir" if day == TODAY else "Matchs, " + label(day).lower(), "Heure de Dakar" if day == TODAY else "")
+
+
+def home_football():
+    """Vue du jour, combinés, favoris nets, puis les prochains matchs."""
+    sure_of = [m for m in matches if perf.find(ledger, m) and not perf.is_trial(ledger, m["code"]) and m["day"] >= TODAY.isoformat()]
+    day = min((m["day"] for m in sure_of), default=None)
+    if day:
+        summary_card(day_of(day), [max(perf.percents(perf.find(ledger, m)["probs"])) for m in sure_of if m["day"] == day], v.VALID)
     if next_combos:
         show_combos(next_combos)
-    if show_sure() or next_combos:
-        section("Les matchs")
+    show_sure()
+    todo = [m for m in sure_of if not m.get("score") and stamp(perf.find(ledger, m)["kickoff"]) > now()]
+    day = min((m["day"] for m in todo), default=None)
+    if day:
+        todo = sorted((m for m in todo if m["day"] == day), key=lambda m: (m["time"] or "99:99", m["code"], m["id"]))
+        next_title(day_of(day))
+        for m in todo[:HOME]:
+            tile(m, "accueil")
+        small((f"{len(todo) - HOME} autres matchs ce jour dans l'onglet Matchs. " if len(todo) > HOME else "Les autres jours sont dans l'onglet Matchs. ") + perf.WARNING)
+    elif not next_combos:
+        st.html(v.card("<b>Aucune analyse à venir pour l'instant.</b> Le calendrier complet est dans l'onglet Matchs."))
+
+
+def home_basket():
+    day = next((d for d, games in basket_coming.items() if d >= TODAY and any(p is not None for *_, p in games)), None)
+    if not nba:
+        small("Matchs NBA non disponibles.")
+    if day:
+        games = [x for x in basket_coming[day] if x[3] is not None]
+        summary_card(day, [max(sports.percents(x[3])) for x in games], v.TRIAL)
+        favourites([(h, a, p) for _, h, a, p in games])
+    elif nba:
+        st.html(v.card("Les matchs du soir arrivent dans la journée, environ toutes les trois heures."))
+    basket_notice()
+    if day:
+        next_title(day)
+        for x in games[:HOME]:
+            tile_basket(*x, "accueil")
+        if len(games) > HOME:
+            small(f"{len(games) - HOME} autres matchs dans l'onglet Matchs.")
+    basket_sources()
+
+
+def home_hockey():
+    day = next((d for d in hockey_coming if d >= TODAY), None)
+    if not day:
+        no_hockey()
+    if day:
+        games = hockey_coming[day]
+        summary_card(day, [max(sports.percents(e["p"])) for e in games], v.VALID)
+        favourites([(NHL[e["home"]], NHL[e["away"]], e["p"]) for e in games])
+        next_title(day)
+        for e in games[:HOME]:
+            tile_hockey(e, "accueil")
+        if len(games) > HOME:
+            small(f"{len(games) - HOME} autres matchs dans l'onglet Matchs.")
+    hockey_sources()
+
+
+def all_football():
+    """Calendrier complet : choix du jour, filtres, analyses, ligues à l'essai et autres matchs."""
     dates = [TODAY + timedelta(days=n) for n in range(7)]
     older = {date.fromisoformat(m["day"]) for m in matches if date.fromisoformat(m["day"]) < TODAY}
     dates.extend(sorted(older, reverse=True))
@@ -558,32 +703,24 @@ with agenda:
     trial = [m for m in show if perf.is_trial(ledger, m["code"]) and perf.find(ledger, m)]
     analysed = [m for m in show if perf.find(ledger, m) and m not in trial]
     if analysed:
-        if any(not m.get("score") for m in analysed):
-            trio_head()
-        with st.container(key="grille-analyses"):
-            for match in analysed:
-                tile(match)
-        small(f"Chances, en %, de l'équipe en gras. « Gagne ou nul » est la double chance, en jaune à partir de {perf.DOUBLE}. Touche un match pour voir l'autre équipe. " + perf.WARNING)
+        for match in analysed:
+            tile(match, "matchs")
+        small(f"1 : l'équipe à domicile gagne. N : match nul. 2 : l'équipe à l'extérieur gagne. « Ou nul » est la double chance, en vert à partir de {perf.DOUBLE} %. Touche un match pour tout voir. " + perf.WARNING)
         if league == "ALL" and slot == "Toutes les heures" and selected != next_combos:
             show_combos(selected)
     elif show or not ahead:
         names = [LEAGUES[c] for c in LEAGUES if perf.is_open(ledger, c)]
-        st.html(f"""<div class="j-box"><b>Pas d'analyse fiable ce jour.</b>
-            {txt("Championnats analysés : " + ", ".join(names) + ".") if names else ""}</div>""")
+        st.html(v.card("<b>Pas d'analyse fiable ce jour.</b> " + (txt("Championnats analysés : " + ", ".join(names) + ".") if names else "")))
     if trial:
-        section("À l'essai : " + ", ".join(dict.fromkeys(LEAGUES[m["code"]] for m in trial)))
-        st.html(f'<div class="j-box">{txt(TRIAL_NOTE)}</div>')
-        if any(not m.get("score") for m in trial):
-            trio_head()
-        with st.container(key="grille-essai"):
-            for match in trial:
-                tile(match)
+        section(", ".join(dict.fromkeys(LEAGUES[m["code"]] for m in trial)), v.TRIAL)
+        st.html(v.card(txt(TRIAL_NOTE)))
+        for match in trial:
+            tile(match, "matchs")
     others = [m for m in show if m not in analysed and m not in trial]
     if others:
-        section("Ailleurs, sans analyse" if analysed or next_combos else "Les matchs")
-        with st.container(key="grille-autres"):
-            for match in others:
-                tile(match)
+        section("Ailleurs, sans analyse" if analysed or trial else "Les matchs")
+        for match in others:
+            tile(match, "matchs")
     no_tr = coverage.get("TSL", {}).get("state") != "Calendrier reçu"
     if not show and league == "TSL" and not no_tr:
         small("Aucune rencontre ce jour. Les matchs turcs du week-end arrivent le vendredi.")
@@ -594,118 +731,105 @@ with agenda:
               else "Aucune rencontre pour ces filtres dans les données reçues.")
     if no_tr and league in ("TSL", "ALL") and not any(m["code"] == "TSL" and m["day"] == selected.isoformat() for m in matches):
         small("Süper Lig : " + EMPTY_TR.lower() + ".")
-with basket:
-    nba = read_other("basket")
-    try:
-        coming, done = sports.basket_days(nba)
-    except (KeyError, TypeError, ValueError, AttributeError):
-        nba, coming, done = None, {}, {}
+
+
+def all_basket():
+    if not nba:
         small("Matchs NBA non disponibles.")
-    favourites([(h, a, p) for games in coming.values() for _, h, a, p in games if p is not None], "basket")
-    st.html("""<div class="j-box"><b>Modèle à l'essai.</b> Il a raté son premier examen : 63 bons résultats sur 100, contre 51 sans modèle,
-        mais des chances souvent trop hautes. Un « 80 % » vaut moins que 80 %. Verdict du nouvel essai après 300 matchs, vers mi-février.</div>""")
-    for day, games in coming.items():
-        section("Aujourd’hui, " + label(day).lower() if day == TODAY else label(day))
-        for t, h, a, p in games:
-            if p is not None:
-                duel(t.strftime("%H:%M") + ("<br>débuté" if t <= now() else ""), h, a, p)
-        plain = "".join(row(f"{h} – {a}", t.strftime("%H:%M")) for t, h, a, p in games if p is None)
+    basket_notice()
+    for day, games in basket_coming.items():
+        section(label(day), "Heure de Dakar")
+        for x in games:
+            if x[3] is not None:
+                tile_basket(*x, "matchs")
+        plain = "".join(v.row(f"{h} – {a}", t.strftime("%H:%M")) for t, h, a, p in games if p is None)
         if plain:
-            st.html(plain)
-    for day, games in done.items():
-        section("Résultats, " + label(date.fromisoformat(day)).lower())
-        st.html("".join(row(f"{h} – {a}", sports.basket_result(x, y, more, p)) for h, a, x, y, more, p in games))
-    if nba:
-        small("Le chiffre est la chance, en %, de l'équipe en gras. Prévisions calculées le jour du match, avec les absents connus. Heures de Dakar, résultats classés par jour américain. Ce n'est pas un conseil de pari.")
-        small("Sources : BALLDONTLIE (matchs), SportsDataverse, CC BY 4.0, d'après ESPN (joueurs, absents). Dernier relevé : " + instant(nba["season"].get("retrieved_at")) + ".")
-with hockey:
-    nhl = read_other("hockey", sports.checked_hockey)
-    coming, done = sports.hockey_days(nhl)
-    if not nhl:
-        small("Analyses NHL en attente du premier relevé.")
-    elif not coming:
-        st.html("""<div class="j-box"><b>Pas de match analysé pour l'instant.</b> Les matchs du soir arrivent chaque matin.</div>""")
-    favourites([(NHL[e["home"]], NHL[e["away"]], e["p"]) for games in coming.values() for e in games], "hockey")
-    for day, games in coming.items():
-        section(("Aujourd’hui, " if day == TODAY else "") + (label(day).lower() if day == TODAY else label(day)))
+            st.html(v.card('<div class="q-small">Sans analyse pour l\'instant</div>' + plain))
+    for day, games in basket_done.items():
+        section("Résultats, " + label(day_of(day)).lower())
+        st.html(v.card(v.results(map(basket_line, games))))
+    basket_sources()
+
+
+def all_hockey():
+    if not hockey_coming:
+        no_hockey()
+    for day, games in hockey_coming.items():
+        section(label(day), "Heure de Dakar")
         for e in games:
-            home, away = NHL[e["home"]], NHL[e["away"]]
-            duel(sports.when(e["start"]).strftime("%H:%M") + ("<br>débuté" if e["state"] == "fige" else ""), home, away, e["p"], True)
-            with st.expander("Bookmaker et absents"):
-                b = sports.percents(e["book"]) if e.get("book") else None
-                st.html(row("Selon le bookmaker", f"{home} {b[0]} %, {away} {b[1]} %" if b else ND)
-                        + "".join(f'<div class="j-row j-pick"><span><b>{txt(n)}</b></span><span>{sports.absent(x)}</span></div>'
-                                  for n, x in zip((home, away), e["absent"])))
-    for day, games in done.items():
+            tile_hockey(e, "matchs")
+    for day, games in hockey_done.items():
         section("Résultats, " + label(day).lower())
-        st.html("".join(row(f"{NHL[e['home']]} – {NHL[e['away']]}", sports.result(e)) for e in games))
-    if nhl:
-        small("Le chiffre est la chance, en %, de l'équipe en gras, si le match ne va pas aux tirs au but. Le modèle ne connaît ni les absents ni le gardien titulaire : "
-              "regarde-les avant de te faire un avis. Il se trompe environ quatre fois sur dix. Ce n'est pas un conseil de pari.")
-        small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
-              "Dernier calcul : " + instant(nhl["updated"]) + ".")
-with other:
-    show_markets()
-with record:
-    show_promises()
-    st.html('<h2 class="j-h2">Foot, cette saison en direct</h2>')
+        st.html(v.card(v.results(map(hockey_line, games))))
+    hockey_sources()
+
+
+def record_football():
     live = perf.live(ledger)
-    if not live["n"]:
-        st.html("<div>Aucun match analysé n'est encore terminé. Chaque analyse est enregistrée avant "
-                "le coup d'envoi, puis comparée au résultat, réussite ou échec.</div>")
-    else:
-        st.html(f"""<div class="j-two"><div><span class="j-num">{live['hits']}/{live['n']}</span>bons résultats du modèle</div>
-            <div><span class="j-num">{live['ref_hits']}/{live['n']}</span>en choisissant toujours l'issue la plus fréquente</div></div>""")
-        if live["n"] < 100:
-            small("Moins de 100 matchs : trop peu pour juger le modèle.")
-        st.html("".join(row(line, detail) for line, detail in live["last"]))
+    compare = v.row("Sans modèle (issue la plus fréquente)", f"{live['ref_hits']} / {live['n']}")
+    show_record("Performance, saison", live["hits"], live["n"], promises.football(ledger), compare)
+    st.html(v.block("Calibration, test sur deux saisons", v.calibration([(name, told, real) for (*_, name), (_, told, real) in zip(promises.BANDS, promises.PAST)])))
+    small("Saisons 2024-25 et 2025-26, huit championnats. Bleu : chance annoncée. Vert : ce qui est arrivé. Un vert plus long veut dire que le modèle était trop prudent. "
+          f"En direct, aucun avis avant {promises.LEAST} matchs : l'écart vient surtout du hasard. « Pas d'écart net » ne prouve pas que les chances sont parfaites.")
+    show_results(football_results())
     good, total = perf.double_record(ledger)
-    section("Double chance, en direct")
-    st.html(row("Gagne ou nul, à 75 % ou plus", f"{good} sur {total}" if total else "aucun match terminé")
-            + row("Test " + perf.DOUBLE_PAST["season"], f"{perf.DOUBLE_PAST['hits']} sur {perf.DOUBLE_PAST['n']}, {perf.rate(perf.DOUBLE_PAST['hits'], perf.DOUBLE_PAST['n'])}".replace(" %", journal.NB + "%")))
+    st.html(v.block("Double chance", v.row(f"En direct, à {perf.DOUBLE}{v.NB}% ou plus", f"{good} sur {total}" if total else "aucun match terminé")
+                    + v.row("Test " + perf.DOUBLE_PAST["season"], rated(perf.DOUBLE_PAST["hits"], perf.DOUBLE_PAST["n"]))))
     good, total = perf.sure_record(ledger)
-    section("Les plus sûrs, en direct")
-    st.html(row("Bons résultats", f"{good} sur {total}" if total else "aucun match terminé")
-            + row("Test " + perf.SURE_PAST["season"], f"{perf.SURE_PAST['hits']} sur {perf.SURE_PAST['n']}"))
+    st.html(v.block("Les plus sûrs", v.row("En direct", f"{good} sur {total}" if total else "aucun match terminé")
+                    + v.row("Test " + perf.SURE_PAST["season"], rated(perf.SURE_PAST["hits"], perf.SURE_PAST["n"]))))
     for code in LEAGUES:
         if perf.is_trial(ledger, code):
             test = perf.live(ledger, code)
-            section(f"{LEAGUES[code]} à l'essai, en direct")
-            st.html(row("Bons résultats du modèle", f"{test['hits']} sur {test['n']}" if test["n"] else "aucun match terminé")
-                    + (row("Issue la plus fréquente", f"{test['ref_hits']} sur {test['n']}") if test["n"] else ""))
-    tally = sports.hockey_record(nhl)
-    section("Hockey, en direct")
-    st.html(row("Bons résultats du modèle", f"{tally['hits']} sur {tally['n']}" if tally["n"] else "aucun match terminé")
-            + (row(f"Bookmaker, mêmes {tally['both']} matchs", f"{tally['book']} contre {tally['same']} pour le modèle") if tally["both"] else ""))
+            st.html(v.block(f"{LEAGUES[code]}, en direct", v.row("Bons résultats du modèle", f"{test['hits']} sur {test['n']}" if test["n"] else "aucun match terminé")
+                            + (v.row("Issue la plus fréquente", f"{test['ref_hits']} sur {test['n']}") if test["n"] else ""), v.TRIAL))
+
+
+def record_basket():
     good, total = sports.basket_record(nba)
-    section("Basket à l'essai, en direct")
-    st.html(row("Bons résultats du modèle", f"{good} sur {total}" if total else "aucun match terminé"))
-    section("Combinés, en direct")
+    basket_notice()
+    show_record("Performance, à l'essai", good, total, promises.two_way((nba or {}).get("games")))
+    show_results([basket_line(x) for games in basket_done.values() for x in games if x[5] is not None])
+
+
+def record_hockey():
+    tally = sports.hockey_record(nhl)
+    compare = v.row(f"Bookmaker, mêmes {tally['both']} matchs", f"{tally['book']} contre {tally['same']} pour le modèle") if tally["both"] else ""
+    show_record("Performance, saison", tally["hits"], tally["n"], promises.two_way((nhl or {}).get("games")), compare)
+    show_results([hockey_line(e) for games in hockey_done.values() for e in games])
+
+
+def record_combos():
     for kind, name in combos.KINDS.items():
         won, total = combos.record(ledger, kind)
         past_won, past = combos.PAST[kind]
-        st.html(row(name, f"{won} gagné{'s' if won > 1 else ''} sur {total}" if total else "aucun terminé")
-                + row(f"Test foot et hockey {combos.PAST['season']}", f"{past_won} gagnés sur {past}"))
+        st.html(v.block(name, v.row("En direct", f"{won} gagné{'s' if won > 1 else ''} sur {total}" if total else "aucun terminé")
+                        + v.row(f"Test foot et hockey {combos.PAST['season']}", f"{past_won} gagnés sur {past}")))
+    small("Chaque combiné est figé avant son premier match, puis compté, gagné ou perdu. Un combiné fait perdre à la longue chez un bookmaker.")
+
+
+def record_exams():
+    """Examens des modèles : validés d'un côté, ratés ou à l'essai de l'autre."""
     fresh_exam = perf.new_exam(ledger)
     exam = [(c, {**x, "season": "août-déc. 2026"}) for c, x in fresh_exam] or perf.exam(ledger)
     if not exam:
         small("Résultats de l'examen non disponibles.")
-    for passed, title in ((True, "Examen réussi"), (False, "Examen raté")):
-        lines = "".join(row(f"{LEAGUES[code]} {x['season']}", f"{perf.rate(x['hits'], x['n'])} contre {perf.rate(x['ref_hits'], x['n'])}".replace(" %", journal.NB + "%"))
-                        for code, x in exam if x["passed"] is passed)
+    for passed, title, mark in ((True, "Modèles validés", v.VALID), (False, "Modèles à l'essai ou ratés", v.TRIAL)):
+        lines = [(LEAGUES[code], x["hits"] / x["n"], x["ref_hits"] / x["n"]) for code, x in exam if x["passed"] is passed and x["n"]]
         if passed and nhl:
-            lines += row("NHL 2025-26 et 2026-27", f"{perf.rate(nhl['exam']['hits'], nhl['exam']['n'])} contre {perf.rate(nhl['exam']['ref_hits'], nhl['exam']['n'])}".replace(" %", journal.NB + "%"))
+            lines.append(("NHL", nhl["exam"]["hits"] / nhl["exam"]["n"], nhl["exam"]["ref_hits"] / nhl["exam"]["n"]))
         if not passed:
-            lines += row("NBA, conditions réelles", f"63{journal.NB}% contre 51{journal.NB}%, trop sûr de lui")
+            lines.append(("NBA, trop sûr de lui", .63, .51))
         if lines:
-            section(title)
-            st.html(lines)
-    small("Premier chiffre : bons résultats du modèle. Second : sans modèle, en choisissant toujours l'issue la plus fréquente. "
+            st.html(v.block(title, v.calibration(lines, ("Modèle", "Sans modèle")), mark))
+    seasons = ", ".join(dict.fromkeys(x["season"] for _, x in exam))
+    small((f"Foot : {seasons}. " if seasons else "") + "NHL : 2025-26 et 2026-27. NBA : conditions réelles. Bleu : bons résultats du modèle. Vert : sans modèle, en choisissant toujours l'issue la plus fréquente. "
           "Examen passé une seule fois par championnat, sur des matchs jamais utilisés pour régler le modèle. "
           + ("Au foot, c'est le nouveau modèle, sur des matchs joués avant sa mise en service. " if fresh_exam else "")
-          +
-          "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers.")
-with infos:
+          + "Rien ne prouve que le modèle fait mieux que les cotes des bookmakers.")
+
+
+def show_infos():
     section("Championnats de foot")
     lines = ""
     for code, name in LEAGUES.items():
@@ -721,9 +845,13 @@ with infos:
             state += ", à l'essai"
         elif ledger and ledger["leagues"].get(code, {}).get("exam") == "rate":
             state += ", examen raté"
-        lines += row(name, state)
-    st.html(lines)
+        lines += v.row(name, state)
+    st.html(v.card(lines))
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. En Süper Lig, les matchs et les résultats sont relevés le mardi et le vendredi (source : football-data.co.uk).")
+    section("Modèles")
+    st.html(v.card(f'<div class="q-row"><span>Foot, modèle P1 (Championship à part)</span>{v.VALID}</div><div class="q-row"><span>NHL</span>{v.VALID}</div>'
+                   + "".join(f'<div class="q-row"><span>{x}</span>{v.TRIAL}</div>' for x in ("NBA", "Championship", "Les deux marquent", "Buteurs", "Fautes, tirs, cartons"))))
+    small("Validé : examen réussi sur des matchs jamais utilisés pour régler le modèle. À l'essai : examen raté ou pas encore passé, à prendre avec prudence.")
     st.markdown("**Comment lire le calendrier**")
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")
     st.write("Un champ « non disponible » signale une donnée manquante. Une date de collecte indique quand nous avons consulté la source.")
@@ -734,8 +862,39 @@ with infos:
     st.write("Les deux combinés prennent les favoris du modèle au foot et au hockey. Le basket s’ajoutera si son modèle réussit son essai. Le combiné du jour a une chance sur deux ou sur trois de passer. Le cascadeur a moins d’une chance sur cent : il perd presque toujours. Chacun est figé avant son premier match, puis compté dans le bilan, gagné ou perdu.")
     st.write("Pour la NHL, le modèle donne une note à chaque équipe à partir des buts et des buts attendus, avec l’avantage du terrain et la fatigue d’un match la veille.")
     st.caption("18+. Les paris comportent un risque de perte. Aucun résultat sportif n’est garanti.")
-if batch:
-    small("Dernier relevé : " + instant(batch["created"]) + ", heure de Dakar.")
-st.markdown("[Football data provided by the Football-Data.org API](https://www.football-data.org/). "
-            "Cotes, tirs et Süper Lig : [football-data.co.uk](https://www.football-data.co.uk/). "
-            "Buts attendus : [XG Mind](https://xgmind.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptés.")
+
+
+# Sous-onglets plutôt que des boutons : aucun nouveau calcul, et la page reste où elle est.
+def tabs(pages):
+    for show, tab in zip(pages.values(), st.tabs(list(pages))):
+        with tab:
+            show()
+
+
+def page(title, mark=""):
+    header()
+    st.html(v.title(title, mark))
+
+
+accueil, tous, marches, bilan, infos = st.tabs(["Accueil", "Matchs", "Marchés", "Bilan", "Infos"])
+with accueil:
+    page("Aujourd’hui", v.badge("Relevé " + stamp(batch["created"]).strftime("%H:%M")) if batch and not issue else "")
+    warnings()
+    tabs({"Football": home_football, "Basket": home_basket, "Hockey": home_hockey})
+    footer()
+with tous:
+    page("Matchs")
+    tabs({"Football": all_football, "Basket": all_basket, "Hockey": all_hockey})
+    footer()
+with marches:
+    page("Marchés")
+    with st.container(key="six"):
+        tabs({kind: (lambda kind=kind: show_market(kind)) for kind in ("Buts", "Buteurs", "Par équipe", "Handicap", "Stats", "NBA")})
+with bilan:
+    page("Bilan du modèle")
+    with st.container(key="cinq"):
+        tabs({"Football": record_football, "Basket": record_basket, "Hockey": record_hockey, "Combinés": record_combos, "Examens": record_exams})
+with infos:
+    page("Infos")
+    show_infos()
+    footer()

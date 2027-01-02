@@ -127,7 +127,16 @@ class PageTests(unittest.TestCase):
         kw = lambda v: {"side_effect": v} if isinstance(v, Exception) else {"return_value": v}
         with patch("private_store.read_hockey_for_app", **kw(hockey)), patch("private_store.read_basket_for_app", **kw(basket)):
             app = AppTest.from_file(str(nhl_data.__file__).replace("nhl_data.py", "app.py"), default_timeout=20).run()
-        self.assertFalse(app.exception)
+            self.assertFalse(app.exception)
+            pages = [self.read(app)]
+            for i, button in enumerate(app.button):
+                if "Ottawa" in button.label or "Boston" in button.label:
+                    app.button[i].click().run()
+                    self.assertFalse(app.exception)
+                    pages.append(self.read(app))
+        return " ".join(pages)
+
+    def read(self, app):
         return " ".join(str(x.proto.body) for x in app.get("html")) + " ".join(x.value for x in app.caption)
 
     def test_both_sports_shown(self):
@@ -143,7 +152,8 @@ class PageTests(unittest.TestCase):
         trial = {"computed": "2026-12-30T10:00:00+00:00", "start": "2026-12-30T20:00:00+00:00"}
         games = {"9": {**trial, "p": .72, "state": "avant", "score": None}, "8": {**trial, "p": .6, "state": "termine", "score": [99, 101]}}
         text = self.page(ledger, {"season": season, "games": games, "target": 300, "updated": None})
-        for word in ("Ottawa", "<i>65</i>", 't-hockey"><div class="t-line"><div class=t-jour><i>65</i>Ottawa', 't-basket"><div class="t-line"><div class=t-jour><i>72</i>Boston', "tirs au but", "&lt;b&gt;x", "Boston", "<i>72</i>", "99–101 après prolongation, modèle : raté", "0 sur 1", "à l'essai", "MoneyPuck", "CC BY 4.0"):
+        for word in ("Ottawa",  "1 · 65\u00a0%", "<span class=q-on>Ottawa <b>65</b></span>", "<span class=q-on>Boston <b>72</b></span>", "Tirs au but, non compté", "&lt;b&gt;x", "1 · 72\u00a0%",
+                     "99–101</span><span class=\"q-badge q-rouge\">Échec", "Après prolongation", "0 / 1", "À l&#x27;essai", "gagne de 7 ou plus", "Écart</th>", "MoneyPuck", "CC BY 4.0"):
             self.assertIn(word, text)
 
     def test_failure_does_not_break_the_site(self):

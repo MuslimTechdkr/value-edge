@@ -37,7 +37,7 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 
 ## Site
 
-`app.py` (pages), `journal.py` (noms courts), `style.css` (design « Terrain »), `static/` (police Overpass, licence OFL). Les équipes des deux combinés du jour sont placées sur un terrain, celles du combiné du jour en jaune. Les favoris de la NBA et de la NHL sont placés sur un parquet et une patinoire.
+`app.py` (pages), `views.py` (blocs HTML), `journal.py` (noms courts), `style.css` et `.streamlit/config.toml` (design « Obsidian Quantum »), `static/` (police Inter, licence OFL). Cinq pages : Accueil, Matchs, Marchés, Bilan, Infos. Vert : issue la plus probable ou avis net. Badge « Validé » ou « À l'essai » selon l'examen du modèle. Aucun logo : trois lettres par équipe. La comparaison avec le marché n'apparaît que si des cotes existent (hockey). La barre du bas laisse la place au bouton « Manage app » de Streamlit. Un changement de `.streamlit/config.toml` demande un redémarrage de l'application.
 
 ## Analyses
 
