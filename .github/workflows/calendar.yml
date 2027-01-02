@@ -141,6 +141,7 @@ jobs:
         if: steps.nhl.outputs.due == 'true'
         env:
           VALUE_EDGE_DATA_TOKEN: ${{ secrets.VALUE_EDGE_DATA_TOKEN }}
+          PUCKAPI_KEY: ${{ secrets.PUCKAPI_KEY }}
         run: python -E nhl_live.py
       - name: Refaire les combinés avec le hockey
         # Plus court que les cinq minutes de sécurité avant match : un calcul trop long n'écrit rien.

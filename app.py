@@ -195,20 +195,36 @@ def details(item, info):
           + ". Classement relevé le " + instant(info.get("rank_read")) + ".")
 
 
+def moved(names, before, after):
+    """Effet des absents et des gardiens, en clair."""
+    gap = after - before
+    if not gap:
+        return "Les absents et les gardiens ne changent presque rien ici."
+    return f"{names[0] if gap > 0 else names[1]} gagne {abs(gap)} point{'s' if abs(gap) > 1 else ''} par rapport au modèle validé."
+
+
 @st.dialog("Analyse du match")
 def details_hockey(e):
     names, parts = [NHL[e["home"]], NHL[e["away"]]], sports.percents(e["p"])
     st.html(f'<div class="q-when"><span>NHL</span><b>{txt(label(sports.when(e["start"]).date()))}, {hour(e["start"])}</b></div>' + v.teams(names))
     st.html(v.block("Probabilités", v.outcomes(names, parts, 0 if e["p"] >= .5 else 1), v.VALID))
+    plus = e.get("plus")
+    nets = [f"{x[0]}, {x[1]}" if x else "pas encore annoncé" for x in plus["gardiens"]] if plus else [ND, ND]
+    if plus:
+        new = sports.percents(plus["p"])
+        with_nets = any(plus["gardiens"])
+        st.html(v.block("Avec absents et gardiens" if with_nets else "Avec les absents", v.outcomes(names, new, 0 if plus["p"] >= .5 else 1)
+                        + f'<p>{txt(moved(names, parts[0], new[0]))}</p>' + "".join(v.row("Gardien, " + n, g) for n, g in zip(names, nets)), v.TRIAL))
     if e.get("book"):
         st.html(v.block("Modèle vs marché", v.versus([e["home"], e["away"]], parts, sports.percents(e["book"]))
                         + '<div class="q-small">Selon le bookmaker, marge retirée. Le marché compte aussi les tirs au but, pas le modèle. Un écart ne prouve pas que le modèle a raison.</div>'))
     else:
         st.html(no_market())
     st.html(v.block("Absents", "".join(f'<div class="q-abs"><b>{txt(n)}</b><span>{sports.absent(x)}</span></div>' for n, x in zip(names, e["absent"]))))
-    st.html(v.block("Informations du match", v.row("Statut", "Débuté" if e["state"] == "fige" else "Avant-match") + v.row("Gardiens titulaires", ND)
+    st.html(v.block("Informations du match", v.row("Statut", "Débuté" if e["state"] == "fige" else "Avant-match") 
                     + v.row("Analyse calculée", instant(e["computed"]))))
-    small("Le modèle ne connaît ni les absents ni le gardien titulaire : regarde-les avant de te faire un avis. Ce n'est pas un conseil de pari.")
+    small(("Le chiffre validé ne connaît ni les absents ni les gardiens. Le chiffre à l'essai devine la composition, retire les joueurs signalés absents et tient compte du gardien quand il est annoncé. "
+           "Son gain est petit. " if plus else "Le modèle ne connaît ni les absents ni le gardien titulaire : regarde-les avant de te faire un avis. ") + "Ce n'est pas un conseil de pari.")
 
 
 @st.dialog("Analyse du match")
@@ -563,7 +579,7 @@ def hockey_sources():
     if nhl:
         small("Le chiffre en vert est la chance, en %, de l'équipe favorite, si le match ne va pas aux tirs au but. Le modèle ne connaît ni les absents ni le gardien titulaire : "
               "regarde-les avant de te faire un avis. Il se trompe environ quatre fois sur dix. Ce n'est pas un conseil de pari.")
-        small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN (calendrier, absents, cotes). "
+        small("Sources : MoneyPuck.com (résultats, xG), SportsDataverse, CC BY 4.0, d'après ESPN et la NHL (calendrier, feuilles de match, absents, cotes), PuckAPI (gardiens annoncés). "
               "Dernier calcul : " + instant(nhl["updated"]) + ".")
 
 
@@ -796,6 +812,9 @@ def record_hockey():
     tally = sports.hockey_record(nhl)
     compare = v.row(f"Bookmaker, mêmes {tally['both']} matchs", f"{tally['book']} contre {tally['same']} pour le modèle") if tally["both"] else ""
     show_record("Performance, saison", tally["hits"], tally["n"], promises.two_way((nhl or {}).get("games")), compare)
+    n, new, old = sports.hockey_trial(nhl)
+    st.html(v.block("Avec absents et gardiens", v.row("Bons résultats", f"{new} sur {n}" if n else "aucun match terminé")
+                    + (v.row("Modèle validé, mêmes matchs", f"{old} sur {n}") if n else "") + v.row("Test, 2023-24 et 2024-25", "1479 contre 1469 sur 2465"), v.TRIAL))
     show_results([hockey_line(e) for games in hockey_done.values() for e in games])
 
 
@@ -850,7 +869,7 @@ def show_infos():
     st.caption("Les horaires et les résultats peuvent être transmis avec retard. En Süper Lig, les matchs et les résultats sont relevés le mardi et le vendredi (source : football-data.co.uk).")
     section("Modèles")
     st.html(v.card(f'<div class="q-row"><span>Foot, modèle P1 (Championship à part)</span>{v.VALID}</div><div class="q-row"><span>NHL</span>{v.VALID}</div>'
-                   + "".join(f'<div class="q-row"><span>{x}</span>{v.TRIAL}</div>' for x in ("NBA", "Championship", "Les deux marquent", "Buteurs", "Fautes, tirs, cartons"))))
+                   + "".join(f'<div class="q-row"><span>{x}</span>{v.TRIAL}</div>' for x in ("NBA", "NHL avec absents et gardiens", "Championship", "Les deux marquent", "Buteurs", "Fautes, tirs, cartons"))))
     small("Validé : examen réussi sur des matchs jamais utilisés pour régler le modèle. À l'essai : examen raté ou pas encore passé, à prendre avec prudence.")
     st.markdown("**Comment lire le calendrier**")
     st.write("Les rencontres et classements sont collectés à la demande et, une fois la planification activée, toutes les heures environ. Les anciens relevés sont datés. Les horaires sont convertis en heure de Dakar. Un résultat est affiché uniquement après confirmation de fin de match.")

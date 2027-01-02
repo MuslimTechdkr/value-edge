@@ -27,6 +27,8 @@ def checked_hockey(ledger):
     for e in ledger["games"].values():
         if not 0 < e["p"] < 1 or not when(e["computed"]) < when(e["start"]) or (e["state"] == "termine") != (e["score"] is not None):
             raise ValueError
+        if e.get("plus") and (not 0 < e["plus"]["p"] < 1 or len(e["plus"]["gardiens"]) != 2):
+            raise ValueError
     return ledger
 
 
@@ -54,6 +56,13 @@ def hockey_record(ledger):
     booked = [e for e in done if e.get("book")]
     return {"n": len(done), "hits": sum(good(e["p"], e) for e in done),
             "both": len(booked), "same": sum(good(e["p"], e) for e in booked), "book": sum(good(e["book"], e) for e in booked)}
+
+
+def hockey_trial(ledger):
+    """Essai avec absents et gardiens, comparé au modèle validé sur les mêmes matchs, hors tirs au but."""
+    done = [e for e in (ledger or {}).get("games", {}).values() if e["state"] == "termine" and e.get("plus") and e["score"][0] != e["score"][1]]
+    good = lambda p, e: (p > .5) == (e["score"][0] > e["score"][1])
+    return len(done), sum(good(e["plus"]["p"], e) for e in done), sum(good(e["p"], e) for e in done)
 
 
 def result(e):
