@@ -30,6 +30,11 @@ class MarketsTests(unittest.TestCase):
         self.assertGreater(a["favori -1,5"], a["favori -2,5"])
         self.assertAlmostEqual(a["favori -1,5"] + a["autre +1,5"], 1)
 
+    def test_double_chance_with_goals(self):
+        p = m.double_and_goals([2.4, .7], True)
+        self.assertAlmostEqual(p, m.double_and_goals([.7, 2.4], False))
+        self.assertTrue(m.double_and_goals([2.4, .7], False) < p < 1)
+
     def test_basketball_is_symmetric_and_ordered(self):
         (home, a), (away, b) = m.basketball(.8), m.basketball(.2)
         self.assertEqual((home, away), (True, False))

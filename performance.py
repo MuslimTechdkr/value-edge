@@ -110,6 +110,26 @@ def live(ledger, trial=None):
             "ref_hits": sum(outcome(e["result"]) == pick(e["ref"]) for e in done)}
 
 
+DOUBLE = 75  # double chance affichée à partir de laquelle elle est en jaune et comptée au bilan
+DOUBLE_PAST = {"season": "2024-25 et 2025-26", "hits": 2561, "n": 2993}  # test rétrospectif du modèle P1, huit championnats
+
+
+def side(e):
+    """Équipe la plus probable, sans compter le nul : 0 domicile, 2 extérieur."""
+    return 0 if e["probs"][0] >= e["probs"][2] else 2
+
+
+def double(e, team=None):
+    """Chance affichée que l'équipe gagne ou fasse match nul. Par défaut, la plus probable des deux."""
+    return 100 - percents(e["probs"])[2 - (side(e) if team is None else team)]
+
+
+def double_record(ledger):
+    """Doubles chances nettes des ligues ouvertes, telles qu'annoncées avant le match."""
+    done = [e for e in (ledger or {}).get("matches", {}).values() if e["state"] == "termine" and not is_trial(ledger, e["code"]) and double(e) >= DOUBLE]
+    return sum(outcome(e["result"]) in (1, side(e)) for e in done), len(done)
+
+
 SURE = 65  # chance affichée à partir de laquelle un favori entre dans « Les plus sûrs »
 SURE_PAST = {"season": "2024-25 et 2025-26", "hits": 706, "n": 900}  # test rétrospectif du modèle P1, huit championnats
 

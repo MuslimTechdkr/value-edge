@@ -89,6 +89,12 @@
 [class*="st-key-grille"] button p > :is(strong, span) {grid-column: 1; font-size: 18px !important; line-height: 23px; overflow-wrap: anywhere; opacity: 1; color: #fff !important}
 [class*="st-key-grille"] button strong {font-weight: 800}
 [class*="st-key-grille"] button code {grid-column: 2; grid-row: 2 / 4; align-self: center; background: none; padding: 0; color: #fff}
+/* Victoire, nul, double chance : mêmes colonnes que l'en-tête .t-mk. */
+[class*="st-key-trio"] button p {grid-template-columns: minmax(0, 1fr) 58px 58px 62px; column-gap: 6px}
+[class*="st-key-trio"] button code {text-align: center; font-size: 24px; padding: 4px 0 0}
+[class*="st-key-trio"] button code:nth-of-type(2) {grid-column: 3; font-weight: 600}
+[class*="st-key-trio"] button code:nth-of-type(3) {grid-column: 4}
+[class*="st-key-trionet"] button code:nth-of-type(3) {background: #ffe05c; color: #0b4a2c}
 
 [data-testid="stAlertContainer"] {background: #0f5b37; border: 1px solid #ffe05c; color: #fff}
 [data-testid="stSelectbox"] [data-baseweb="select"] > div, [data-testid="stPopover"] button {background: transparent; border-color: #fff; min-height: 46px}
