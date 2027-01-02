@@ -37,7 +37,7 @@ Résultats et horaires potentiellement retardés. Pas de redistribution publique
 
 ## Site
 
-`app.py` (pages), `views.py` (blocs HTML), `journal.py` (noms courts), `style.css` et `.streamlit/config.toml` (design « Obsidian Quantum »), `static/` (police Inter, licence OFL). Cinq pages : Accueil, Matchs, Marchés, Bilan, Infos. Vert : issue la plus probable à 50 % ou plus, ou avis net. Bleu clair : favori sous 50 %. Badge « Validé » ou « À l'essai » selon l'examen du modèle. Aucun logo : trois lettres par équipe. La comparaison avec le marché n'apparaît que si des cotes existent (hockey). La barre du bas laisse la place au bouton « Manage app » de Streamlit. Un changement de `.streamlit/config.toml` demande un redémarrage de l'application.
+`app.py` (pages), `views.py` (blocs HTML), `journal.py` (noms courts), `style.css` et `.streamlit/config.toml` (design « Obsidian Quantum »), `static/` (police Inter, licence OFL). Cinq pages : Accueil, Matchs, Marchés, Bilan, Infos. Vert : issue la plus probable à 50 % ou plus, ou avis net. Bleu clair : favori sous 50 %. Badge « Validé » si l’examen est réussi, « Mesuré » si le modèle est seulement testé sur des matchs passés. Aucun logo : trois lettres par équipe. La comparaison avec le marché n'apparaît que si des cotes existent (hockey). La barre du bas laisse la place au bouton « Manage app » de Streamlit. Un changement de `.streamlit/config.toml` demande un redémarrage de l'application.
 
 ## Analyses
 
