@@ -10,7 +10,9 @@ import combos
 import journal
 import markets
 import sports
-from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app,
+import stats_live
+import stats_model
+from private_store import (read_basket_for_app, read_for_app, read_hockey_for_app, read_predictions_for_app, read_stats_for_app,
                            StorageError)
 import performance as perf
 import promises
@@ -43,7 +45,7 @@ def instant(value):
 def remembered(kind, token):
     """Cinq minutes de mémoire : un filtre touché ne relance pas de lecture privée."""
     return {"calendrier": read_for_app, "analyses": read_predictions_for_app, "hockey": read_hockey_for_app,
-            "basket": read_basket_for_app}[kind](token)
+            "basket": read_basket_for_app, "statistiques": read_stats_for_app}[kind](token)
 
 
 def stored(kind):
@@ -365,6 +367,53 @@ def show_football_market(kind):
     small(help_ + " En jaune : avis net.")
 
 
+def show_stats():
+    """Fautes, tirs et cartons du match, à l'essai."""
+    book = read_other("statistiques")
+    try:
+        days, tally = stats_live.coming(book, now()), stats_live.record(book)
+        if book and book["model_sha256"] != stats_live.sha():
+            raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError):
+        days, tally = {}, stats_live.record(None)
+    titles = {"fautes": "Fautes", "tirs": "Tirs", "cartons": "Cartons"}
+    line = lambda x: str(x).replace(".", ",")
+
+    def rows(games, pairs):
+        return [(stamp(g["kickoff"]).strftime("%H:%M"), f"{txt(journal.short(g['home']))}<br>{txt(journal.short(g['away']))}",
+                 [stats_model.over(k, g["mean"][k], x) for k, x in pairs]) for g in games]
+    main = [(k, x.main) for k, x in stats_model.STATS.items()]
+    first, *later = days or [None]
+    day = date.fromisoformat(first) if first else None
+    section("Fautes, tirs, cartons" + (", " + ("aujourd’hui" if day == TODAY else label(day).lower()) if day else ""))
+    st.html('<div class="j-box"><b>À l\'essai.</b> Total des deux équipes. Angleterre, Espagne, Italie, Allemagne et France.</div>')
+    nets = (markets.CLEAR, 80, markets.CLEAR)  # plus de 24,5 tirs arrive déjà sept fois sur dix cette saison
+    if first:
+        heads = [f"Plus de {line(x)} {titles[k].lower()}" for k, x in main]
+        grid(heads, rows(days[first], main), nets, True)
+        with st.expander("Autres lignes, ce jour"):
+            for k, x in stats_model.STATS.items():
+                st.html(f'<div class="j-h2">{titles[k]}</div>')
+                grid([f"Plus de {line(n)}" for n in x.lines], rows(days[first], [(k, n) for n in x.lines]), (80 if k == "tirs" else markets.CLEAR,) * 3, True)
+        if later:
+            with st.expander("Voir les jours suivants"):
+                for d in later:
+                    st.html(f'<div class="j-h2">{label(date.fromisoformat(d))}</div>')
+                    grid(heads, rows(days[d], main), nets, True)
+    else:
+        st.html("<div>Aucun match analysé pour l'instant.</div>")
+    small("Chance du « oui », en %. Un 30 veut dire 70 % de chances que non. En jaune : avis net, à partir de 65 % (80 % pour les tirs, car plus de 24,5 est fréquent). Un carton jaune ou rouge compte un : "
+          "vérifie la règle de ton bookmaker. Les tirs comptent tous les tirs, cadrés ou non.")
+    section("Ce que valent ces chances")
+    for k, title in titles.items():
+        (good, total), (new, seen), (now_, done) = stats_model.PAST[k], stats_model.NEW[k], tally[k]
+        st.html(row(title, f"test : {good} sur {total}, {perf.rate(good, total)}".replace(" %", journal.NB + "%"))
+                + row("Cette saison, avant la mise en ligne", f"{new} sur {seen}, {perf.rate(new, seen)}".replace(" %", journal.NB + "%"))
+                + row("En direct", f"{now_} sur {done}" if done else "aucun avis net terminé"))
+    small("Avis nets seulement, sur les lignes 24,5 fautes, 24,5 tirs et 4,5 cartons. Test sur 2024-25 et 2025-26. Le modèle ne connaît ni l'arbitre ni les compositions. "
+          "Les corners sont presque imprévisibles : rien n'est affiché. Aucune comparaison avec les cotes : rien ne prouve que parier dessus rapporte.")
+
+
 def show_nba_market():
     section("Écart en NBA, à l'essai")
     try:
@@ -386,13 +435,16 @@ def show_nba_market():
 def show_markets():
     """Marchés calculés à partir des prévisions déjà affichées ailleurs."""
     # Sous-onglets plutôt qu'un bouton : aucun nouveau calcul, et la page reste sur « Marchés ».
-    kinds = [*MARKETS, "NBA"]
+    kinds = [*MARKETS, "Stats", "NBA"]
     for kind, tab in zip(kinds, st.tabs(kinds)):
         with tab:
             show_market(kind)
 
 
 def show_market(kind):
+    if kind == "Stats":
+        show_stats()
+        return
     if kind == "NBA":
         show_nba_market()
     else:

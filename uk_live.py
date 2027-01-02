@@ -8,6 +8,8 @@ import sys
 import time
 
 from private_store import PrivateStore, StorageError, UK_LEAGUES, uk_current_path
+import stats_data
+import stats_model
 from turkey_live import RETRY, SEASON, SLOTS, last_slot, moment, pairs
 from uk_data import PAUSE, UkError, download, need, parse
 
@@ -40,9 +42,15 @@ def run(store, at, get=download, sleep=time.sleep):
             sleep(PAUSE)
         new = {**(saved or {"schema": 1, "season": SEASON, "league": code, "results": [], "read": None}), "tried": at.isoformat()}
         try:
-            rows = parse(code, SEASON, get(f"/mmz4281/2627/{UK_LEAGUES[code]}.csv"), least=1)
+            text = get(f"/mmz4281/2627/{UK_LEAGUES[code]}.csv")
+            rows = parse(code, SEASON, text, least=1)
             need(pairs(new["results"]) <= pairs(rows), "Résultats précédents absents.")
             new.update(results=rows, read=at.isoformat(), ok=True)
+            if code in stats_model.LEAGUES:
+                try:
+                    new["stats"] = stats_data.lines(text, SEASON)
+                except stats_data.StatsError:
+                    pass  # les cotes restent utiles sans les fautes et les cartons
             done.append(code)
         except UkError:
             new["ok"] = False

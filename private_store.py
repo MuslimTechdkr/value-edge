@@ -75,6 +75,12 @@ def uk_current_path(code):
     return f"history/uk/2026-27-{code}.json"
 
 
+def stats_path(code):
+    return f"history/stats/{code}.json"
+
+
+STATS_LIVE = "history/stats/live.json"
+STATS_PATHS = {stats_path(c) for c in ("PL", "PD", "SA", "BL1", "FL1")} | {STATS_LIVE}
 UK_PATHS = {f(c) for c in UK_LEAGUES for f in (uk_path, uk_current_path)} | {
     UK_REPORT, UK_CLAIM, UK_EXAM, UK_LIVE, UK_P1_CLAIM, UK_P1_EXAM, SAMPLE_ODDS}
 
@@ -127,7 +133,7 @@ class PrivateStore:
             raise StorageError("Branche de stockage non disponible")
 
     def _read(self, path):
-        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS | XG_PATHS | UK_PATHS:
+        if path not in {LATEST_PATH, TURKEY_PATH, PREDICTIONS_PATH} | SEASON_PATHS | LEAGUE_PATHS | NBA_PATHS | NHL_PATHS | XG_PATHS | UK_PATHS | STATS_PATHS:
             raise StorageError("Chemin de stockage non autorisé")
         self.verify_private()
         obj = self._request("/contents/" + path + "?ref=main", missing_ok=True)
@@ -224,6 +230,11 @@ def read_for_app(token):
 def read_predictions_for_app(token):
     """Lecture seule du registre des analyses."""
     return PrivateStore(token)._read(PREDICTIONS_PATH)[0] if token else None
+
+
+def read_stats_for_app(token):
+    """Lecture seule : fautes, tirs et cartons attendus."""
+    return PrivateStore(token)._read(STATS_LIVE)[0] if token else None
 
 
 def read_hockey_for_app(token):
