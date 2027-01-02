@@ -63,10 +63,12 @@
 .q-bar {display: flex; gap: 2px; padding-top: 2px}
 .q-bar i {height: 7px; border-radius: 4px; flex-basis: 0; min-width: 4px}
 .q-fav {background: var(--vert)}
+.q-mince {background: var(--bleu)}
 .q-nul {background: #8d97a9}
 .q-autre {background: #465580}
 .q-parts {display: flex; justify-content: space-between; padding-top: 7px; font-size: 15px; line-height: 20px; font-weight: 600; color: #b4c0d0; font-variant-numeric: tabular-nums}
 .q-on {color: var(--vert) !important}
+.q-tete {color: #a9d1ff !important}
 .q-double {display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--trait); font-size: 15px; line-height: 21px; color: #b4c0d0}
 .q-double b {color: var(--texte); font-weight: 600; padding: 3px 0; font-variant-numeric: tabular-nums}
 .q-double .q-net {padding: 3px 9px; border-radius: 8px; background: #12352f; color: var(--vert)}
@@ -76,6 +78,7 @@
 .q-n2 {grid-template-columns: repeat(2, minmax(0, 1fr))}
 .q-cells div {background: #1b2942; border: 1px solid #30425f; border-radius: 12px; padding: 10px 8px 12px}
 .q-cells .q-on {background: #143b37; border-color: #2c7c66}
+.q-cells .q-tete {border-color: #4a78ad}
 .q-cells small {display: block; letter-spacing: 0 !important; font-size: 12px; line-height: 17px; font-weight: 600; color: #b4c0d0; overflow-wrap: anywhere}
 .q-long small {text-transform: none !important; letter-spacing: 0 !important}
 .q-cells .q-on small {color: var(--vert)}

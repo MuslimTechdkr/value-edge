@@ -5,6 +5,7 @@ import unicodedata
 
 NB = "\u00a0"
 ND = "non disponible"
+GREEN = 50  # pourcentage affiché à partir duquel une issue est en vert ; en dessous, elle reste bleue
 LEAST = 30  # en dessous, un pourcentage de réussite ne veut rien dire
 
 
@@ -70,10 +71,15 @@ def summary(kicker, mark, cells):
     return card(f'<div class="q-kicker"><span>{txt(kicker)}</span>{mark}</div><div class="q-two">{body}</div>', "jour")
 
 
+def lead(value):
+    """Couleur de l'issue la plus probable : verte à partir de 50 %, sinon bleue."""
+    return "q-on" if value >= GREEN else "q-tete"
+
+
 def bar(parts, best):
-    """Barre horizontale des chances : l'issue la plus probable en vert, le nul en gris, l'autre en bleu."""
+    """Barre horizontale des chances : l'issue la plus probable en vert (bleu clair sous 50 %), le nul en gris, l'autre en bleu foncé."""
     kinds = ["autre", "nul", "autre"] if len(parts) == 3 else ["autre", "autre"]
-    kinds[best] = "fav"
+    kinds[best] = "fav" if parts[best] >= GREEN else "mince"
     return ('<div class="q-bar" aria-hidden="true">' + "".join(f'<i class="q-{k}" style="flex-grow:{max(p, 1)}"></i>' for k, p in zip(kinds, parts)) + "</div>")
 
 
@@ -86,7 +92,7 @@ def teams(names, best=None):
 
 def chances(parts, best):
     signs = ("1", "N", "2") if len(parts) == 3 else ("1", "2")
-    return '<div class="q-parts">' + "".join(f'<span{" class=q-on" if i == best else ""}>{s} · {p}{NB}%</span>' for i, (s, p) in enumerate(zip(signs, parts))) + "</div>"
+    return '<div class="q-parts">' + "".join(f'<span{f" class={lead(p)}" if i == best else ""}>{s} · {p}{NB}%</span>' for i, (s, p) in enumerate(zip(signs, parts))) + "</div>"
 
 
 def match(league, when, names, parts=None, best=None, extra="", score=None, verdict=""):
@@ -108,7 +114,7 @@ def double(name, value, net):
 
 def outcomes(names, parts, best):
     """Les issues en grandes cases, puis la barre."""
-    cells = "".join(f'<div{" class=q-on" if i == best else ""}><small>{txt(n)}</small><b>{p}{NB}%</b></div>' for i, (n, p) in enumerate(zip(names, parts)))
+    cells = "".join(f'<div{f" class={lead(p)}" if i == best else ""}><small>{txt(n)}</small><b>{p}{NB}%</b></div>' for i, (n, p) in enumerate(zip(names, parts)))
     long = " q-long" if len(parts) == 3 and max(len(w) for n in names for w in str(n).split() or [""]) > 8 else ""
     return f'<div class="q-cells q-n{len(parts)}{long}">{cells}</div>{bar(parts, best)}'
 
@@ -134,7 +140,7 @@ def combo(name, state, chance, odds, players, best=False):
 def line(when, names, best, value, under=""):
     """Ligne courte : heure, deux équipes, chance."""
     both = "".join(f'<span{" class=q-strong" if i == best else ""}>{txt(n)}</span>' for i, n in enumerate(names))
-    return f'<div class="q-line"><small>{txt(when)}</small><div>{both}{under}</div><b>{value}</b></div>'
+    return f'<div class="q-line"><small>{txt(when)}</small><div>{both}{under}</div><b{"" if value >= GREEN else " class=q-tete"}>{value}</b></div>'
 
 
 def grid(heads, lines, nets, both=False):

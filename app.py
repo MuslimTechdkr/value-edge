@@ -390,7 +390,7 @@ def show_scorers():
                 st.html("".join(f'<h3 class="q-h3">{label(day_of(d))}</h3>' + lines(days[d]) for d in later))
     else:
         st.html(v.card("Aucun joueur au-dessus de 35 % pour l'instant."))
-    small("Chance de marquer au moins un but, en %. Seuls les joueurs à 35 % ou plus sont proposés.")
+    small("Chance de marquer au moins un but, en %. Seuls les joueurs à 35 % ou plus sont proposés. En vert à partir de 50, en bleu en dessous.")
     st.html(v.block("Ce que valent ces chances", v.row("Test, Premier League 2024-25 et 2025-26", rated(*scorers.PAST))
                     + v.row("En direct", f"{good} sur {total}" if total else "aucun match terminé")))
     small("Annoncé en moyenne 43 %, réel 41 %. Testé en Angleterre seulement ; les autres championnats ne sont pas vérifiés. "
@@ -639,7 +639,7 @@ def home_football():
         next_title(day_of(day))
         for m in todo[:HOME]:
             tile(m, "accueil")
-        small((f"{len(todo) - HOME} autres matchs ce jour dans l'onglet Matchs. " if len(todo) > HOME else "Les autres jours sont dans l'onglet Matchs. ") + perf.WARNING)
+        small((f"{len(todo) - HOME} autres matchs ce jour dans l'onglet Matchs. " if len(todo) > HOME else "Les autres jours sont dans l'onglet Matchs. ") + f"En vert : issue à {v.GREEN} % ou plus, en bleu : favori sous {v.GREEN} %. " + perf.WARNING)
     elif not next_combos:
         st.html(v.card("<b>Aucune analyse à venir pour l'instant.</b> Le calendrier complet est dans l'onglet Matchs."))
 
@@ -705,7 +705,7 @@ def all_football():
     if analysed:
         for match in analysed:
             tile(match, "matchs")
-        small(f"1 : l'équipe à domicile gagne. N : match nul. 2 : l'équipe à l'extérieur gagne. « Ou nul » est la double chance, en vert à partir de {perf.DOUBLE} %. Touche un match pour tout voir. " + perf.WARNING)
+        small(f"1 : l'équipe à domicile gagne. N : match nul. 2 : l'équipe à l'extérieur gagne. En vert : issue à {v.GREEN} % ou plus, en bleu : favori sous {v.GREEN} %. « Ou nul » est la double chance, en vert à partir de {perf.DOUBLE} %. Touche un match pour tout voir. " + perf.WARNING)
         if league == "ALL" and slot == "Toutes les heures" and selected != next_combos:
             show_combos(selected)
     elif show or not ahead:
